@@ -103,6 +103,10 @@ summary{font-weight:700;cursor:pointer}
 .dspill{display:inline-block;padding:2px 9px;border-radius:999px;font-size:12px;font-weight:700}.dspill.g{background:#dff3e8;color:#1e8e4e}.dspill.a{background:#fff0cf;color:#a86400}.dspill.r{background:#fde3e4;color:#C0272D}
 table.dst{font-size:11.5px}table.dst th{color:var(--mut);font-weight:600;font-size:11px;white-space:nowrap;padding:5px 2px}table.dst td{white-space:nowrap;padding:6px 2px}.dst .dspill{padding:1px 6px;font-size:11px}
 .dc .hbar .p{height:9px}
+.dsper{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 14px}
+.dschips{display:flex;gap:6px;flex-wrap:wrap}.dschips button,.dsnav button{border:1px solid #d5dbe8;background:#fff;color:var(--ink);border-radius:999px;padding:6px 14px;font:inherit;font-size:13.5px;cursor:pointer}
+.dschips button.on{background:var(--blue,#0168B5);border-color:var(--blue,#0168B5);color:#fff;font-weight:700}
+.dsnav{display:flex;align-items:center;gap:6px;margin-left:auto}.dsnav input{border:1px solid #d5dbe8;border-radius:10px;padding:6px 8px;font:inherit}.dsnav button{padding:6px 10px}
 .dslive{border:0;border-radius:999px;padding:8px 16px;font:inherit;font-weight:700;color:#fff;cursor:pointer;display:inline-flex;align-items:center;gap:8px;box-shadow:0 2px 6px rgba(0,0,0,.15)}
 .dslive i{width:10px;height:10px;border-radius:50%;background:#fff;display:inline-block}
 .dslive.on{background:#1e8e4e}.dslive.on i{animation:lv 1.2s infinite}.dslive.off{background:#C0272D}.dslive.off i{opacity:.55}
@@ -647,15 +651,45 @@ function dsGroup(title,icon,G,arr,colors,extraNone){
   const legend=gs.map(([t,l],i)=>`<div style="display:flex;align-items:center;gap:6px;margin:4px 0;font-size:13px"><i style="width:10px;height:10px;border-radius:3px;background:${col(i)};flex:none"></i><span style="flex:1">${esc(t.replace(/^[^ ]+ /,''))}</span><b>${fmt(sum(l))}</b><span class="mut" style="width:38px;text-align:right">${tot?Math.round(sum(l)*100/tot):0}%</span></div>`).join('');
   const bars=gs.map(([t,l],i)=>`<div class="dsgh" style="color:${col(i)}">${t}</div>`+l.map(k=>`<div class="hbar"><span class="l">${esc(k)}</span><span class="p"><i style="width:${(m[k]||0)/mx*100}%;background:${col(i)}"></i></span><span class="n">${fmt(m[k]||0)}</span></div>`).join('')).join('');
   return `<div class="dc"><h3>${icon} ${title}</h3><div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap"><div style="margin:0 auto">${dsDonut(parts,fmt(tot),'ลูกค้าที่มีข้อมูล')}</div><div style="flex:1;min-width:190px">${legend}${extraNone&&m.__none?`<div class="mut" style="margin-top:6px">ยังไม่ได้ระบุ ${fmt(m.__none)} ราย</div>`:''}</div></div><div style="margin-top:6px">${bars}</div></div>`}
+
+/* ===== Dashboard: เลือกช่วงเวลา (ทั้งหมด / รายเดือน / รายวัน) ===== */
+const TH_MON=['ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.'];
+const addMon=(m,n)=>{const [y,mo]=m.split('-').map(Number),d=new Date(y,mo-1+n,1);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')};
+S.dsP=S.dsP||{mode:'all',v:''};
+function dsRange(P){if(P.mode==='month'){const m=P.v||todayStr().slice(0,7),[y,mo]=m.split('-').map(Number);return{from:m+'-01',to:m+'-'+String(new Date(y,mo,0).getDate()).padStart(2,'0'),label:`เดือน ${TH_MON[mo-1]} ${y+543}`}}
+  const d=P.v||todayStr();return{from:d,to:d,label:`วันที่ ${+d.slice(8)} ${TH_MON[+d.slice(5,7)-1]} ${+d.slice(0,4)+543}`}}
+async function dsFetch(R,key){
+  try{const j=await api('log',{sf:S.user.sf,from:R.from}),ix={};j.cols.forEach((c,i)=>ix[c]=i);
+    const f=r=>({ts:String(r.ts),type:r.type,id:String(r.id),vr:r.visit_result,cs:r.cust_status,nb:r.not_buy_reason});
+    const rows=j.rows.map(r=>f({ts:r[ix.ts],type:r[ix.type],id:r[ix.id],visit_result:r[ix.visit_result],cust_status:r[ix.cust_status],not_buy_reason:r[ix.not_buy_reason]})).concat(S.queue.map(q=>f(q.rec)));
+    S.dsRec={key,t:Date.now(),rows}}
+  catch(e){S.dsRec={key,t:Date.now(),rows:[],err:e.message}}
+  finally{S.dsLoading=false;renderDash()}}
+// คืนค่ารายชื่อลูกค้าที่ใส่ข้อมูลเฉพาะช่วงเวลา (u = ข้อมูลที่บันทึกในช่วงนั้น) — ยังโหลดไม่เสร็จ = null
+function dsPeriod(){const R=dsRange(S.dsP),key=R.from+'|'+S.user.sf+'|'+S.queue.length,c=S.dsRec;
+  if(!c||c.key!==key||Date.now()-c.t>60000){if(!S.dsLoading){S.dsLoading=true;dsFetch(R,key)}if(!c||c.key!==key)return null}
+  const by={};c.rows.filter(r=>{const d=r.ts.slice(0,10);return d>=R.from&&d<=R.to}).sort((a,b)=>a.ts<b.ts?-1:1).forEach(r=>{
+    const o=by[r.id]||(by[r.id]={visits:0,lastVisit:'',lastRes:'',cust_status:undefined,not_buy_reason:undefined});
+    if(r.type==='CHECKIN'){o.visits++;o.lastVisit=r.ts;o.lastRes=r.vr||''}
+    if(r.cs)o.cust_status=normSt(r.cs);if(r.nb)o.not_buy_reason=r.nb});
+  const E={visits:0,lastVisit:'',lastRes:'',cust_status:undefined,not_buy_reason:undefined};
+  return{label:R.label,err:c.err,A:S.all.map(x=>({...x,u:{...(x.u||{}),...(by[x.id]||E)}}))}}
+function dsBar(){const m=S.dsP.mode,v=S.dsP.v||(m==='month'?todayStr().slice(0,7):todayStr());
+  return `<div class="dc wide dsper"><b>📅 ช่วงเวลา</b><div class="dschips">${[['all','ทั้งหมด'],['month','รายเดือน'],['day','รายวัน']].map(([k,t])=>`<button type="button" data-pm="${k}" class="${m===k?'on':''}">${t}</button>`).join('')}</div>${m==='all'?'':`<div class="dsnav"><button type="button" data-pn="-1">◀</button><input type="${m==='month'?'month':'date'}" id="dsPv" value="${v}"><button type="button" data-pn="1">▶</button></div>`}</div>`}
+function dsBind(){const el=$('#pDash');
+  el.querySelectorAll('[data-pm]').forEach(b=>b.onclick=()=>{const m=b.dataset.pm;S.dsP={mode:m,v:m==='month'?todayStr().slice(0,7):m==='day'?todayStr():''};renderDash()});
+  el.querySelectorAll('[data-pn]').forEach(b=>b.onclick=()=>{const P=S.dsP,n=+b.dataset.pn,v=P.v||(P.mode==='month'?todayStr().slice(0,7):todayStr());P.v=P.mode==='month'?addMon(v,n):addDays(v,n);renderDash()});
+  const i=$('#dsPv');if(i)i.onchange=()=>{if(i.value){S.dsP.v=i.value;renderDash()}}}
 function renderDash(){
   const el=$('#pDash');if(!S.all.length){el.innerHTML='';return}
-  const A=S.all,tot=A.length,ck=A.filter(checked).length,td=todayStr();
-  const today=A.filter(c=>c.u?.lastVisit?.startsWith(td)).length,dueN=A.filter(due).length;
+  let PV=null;if(S.dsP.mode!=='all'){PV=dsPeriod();if(!PV){el.innerHTML=`<div class="dsg">${dsBar()}<div class="dc wide mut">⏳ กำลังโหลดข้อมูลช่วงเวลา…</div></div>`;dsBind();return}}
+  const A=PV?PV.A:S.all,tot=A.length,ck=A.filter(checked).length,td=todayStr();
+  const today=PV?A.reduce((a,c)=>a+(c.u?.visits||0),0):A.filter(c=>c.u?.lastVisit?.startsWith(td)).length,dueN=PV?new Set(A.filter(checked).map(c=>c.sf)).size:A.filter(due).length;
   const ph=A.filter(c=>V(c,'phone')).length,pn=A.filter(shopPin).length;
   const pc=n=>tot?Math.round(n*100/tot):0,pill=v=>`<span class="dspill ${v>=60?'g':v>=30?'a':'r'}">${v}%</span>`;
   let sfTbl='';
-  if(S.user.sf==='ALL'){const m={};A.forEach(c=>{const k=c.sf||'—';const o=m[k]||(m[k]={t:0,c:0,d:0,td:0,p:0,pn:0,out:0});if(c.port==='OUT')o.out++;{const b=bpOf(c);if(b){o.bpT=(o.bpT||0)+b.total;o.bpW=(o.bpW||0)+b.gw}}o.t++;if(checked(c))o.c++;if(due(c))o.d++;if(c.u?.lastVisit?.startsWith(td))o.td++;if(V(c,'phone'))o.p++;if(shopPin(c))o.pn++});
-    sfTbl=`<div class="dc"><h3>👥 แยกตามพอร์ต</h3><div style="overflow:auto"><table class="t dst"><tr><th>SF</th><th>ลูกค้า</th><th>เช็กอิน</th><th>%</th><th>วันนี้</th><th>ถึงนัด</th><th>เบอร์</th><th>พิกัด</th><th>🔴ตัดออก</th><th>SoW</th></tr>${Object.entries(m).sort().map(([k,o])=>`<tr><td><b>${k==='—'?'ไม่มี SF':sfShort(k)}</b></td><td>${fmt(o.t)}</td><td>${fmt(o.c)}</td><td>${pill(Math.round(o.c*100/o.t))}</td><td>${o.td||'-'}</td><td>${o.d?`<b style="color:var(--red)">${o.d}</b>`:'-'}</td><td>${Math.round(o.p*100/o.t)}%</td><td>${Math.round(o.pn*100/o.t)}%</td><td>${o.out||'-'}</td><td>${o.bpT?Math.round(o.bpW*100/o.bpT)+'%':'-'}</td></tr>`).join('')}</table></div></div>`}
+  if(S.user.sf==='ALL'){const m={};A.forEach(c=>{const k=c.sf||'—';const o=m[k]||(m[k]={t:0,c:0,d:0,td:0,p:0,pn:0,out:0});if(c.port==='OUT')o.out++;{const b=bpOf(c);if(b){o.bpT=(o.bpT||0)+b.total;o.bpW=(o.bpW||0)+b.gw}}o.t++;if(checked(c))o.c++;if(due(c))o.d++;if(PV)o.td+=(c.u?.visits||0);else if(c.u?.lastVisit?.startsWith(td))o.td++;if(V(c,'phone'))o.p++;if(shopPin(c))o.pn++});
+    sfTbl=`<div class="dc"><h3>👥 แยกตามพอร์ต</h3><div style="overflow:auto"><table class="t dst"><tr><th>SF</th><th>ลูกค้า</th><th>เช็กอิน</th><th>%</th><th>${PV?'ครั้ง':'วันนี้'}</th><th>ถึงนัด</th><th>เบอร์</th><th>พิกัด</th><th>🔴ตัดออก</th><th>SoW</th></tr>${Object.entries(m).sort().map(([k,o])=>`<tr><td><b>${k==='—'?'ไม่มี SF':sfShort(k)}</b></td><td>${fmt(o.t)}</td><td>${fmt(o.c)}</td><td>${pill(Math.round(o.c*100/o.t))}</td><td>${o.td||'-'}</td><td>${o.d?`<b style="color:var(--red)">${o.d}</b>`:'-'}</td><td>${Math.round(o.p*100/o.t)}%</td><td>${Math.round(o.pn*100/o.t)}%</td><td>${o.out||'-'}</td><td>${o.bpT?Math.round(o.bpW*100/o.bpT)+'%':'-'}</td></tr>`).join('')}</table></div></div>`}
   S.dashTs=new Date().toLocaleTimeString('th-TH');
   const tile=(cls,ic,big,lb,bar)=>`<div class="dstile ${cls}"><div class="ic">${ic}</div><b>${big}</b><span>${lb}</span>${bar==null?'':`<div class="dsbar"><i style="width:${Math.min(100,bar)}%"></i></div>`}</div>`;
   const bpHtml=(()=>{const L=A.map(c=>({c,b:bpOf(c)})).filter(x=>x.b);if(!L.length)return '<div class="dc wide"><h3>💰 Buying Potential</h3><span class="mut">ยังไม่มีข้อมูล Potential — เซลส์กรอกได้ในหน้า Check-in / แก้ไขข้อมูล</span></div>';
@@ -663,10 +697,11 @@ function renderDash(){
       return `<div class="dc wide dsbp"><h3 style="color:#fff;opacity:.9">💰 Buying Potential · ${fmt(L.length)} ราย</h3><div class="dsbpg"><div><span>Potential รวม/เดือน</span><b>${fmt(T)}</b></div><div><span>ซื้อกับ GW เฉลี่ย</span><b>${fmt(W)}</b></div><div><span>Share of Wallet</span><b>${T?Math.round(W*100/T):0}%</b></div><div><span>ช่องว่างโอกาส/เดือน</span><b>${fmt(G)}</b></div></div></div>
       <div class="dc wide"><h3>🎯 Top 10 ช่องว่างโอกาสสูงสุด <span class="mut">(แตะเพื่อเปิด)</span></h3>${L.sort((a,b)=>b.b.gap-a.b.gap).slice(0,10).map((x,i)=>`<div class="hbar toprow" data-id="${esc(x.c.id)}" style="cursor:pointer"><span class="dsrk">${i+1}</span><span class="l" style="width:40%">${esc(title(x.c))}</span><span class="p"><i style="width:${Math.min(100,x.b.share)}%;background:var(--ok)"></i></span><span class="n" style="width:auto;min-width:54px">${fmt(x.b.gap)}</span></div>`).join('')}</div>`})();
   el.innerHTML=`<div class="dsg">
-    <div class="dc wide dshero"><div class="dshd"><div><small>ภาพรวมพอร์ตลูกค้า</small><div style="font-size:12px;opacity:.8">⏱️ อัปเดตอัตโนมัติ · ล่าสุด ${S.dashTs}</div></div><button class="dsref" id="dsRef">🔄 รีเฟรช</button></div>
+    ${dsBar()}
+    <div class="dc wide dshero"><div class="dshd"><div><small>ภาพรวมพอร์ตลูกค้า</small><div style="font-size:12px;opacity:.8">${PV?`📅 ${PV.label} · `:''}⏱️ อัปเดตอัตโนมัติ · ล่าสุด ${S.dashTs}</div></div><button class="dsref" id="dsRef">🔄 รีเฟรช</button></div>
       <div style="display:flex;align-items:center;gap:16px;flex-wrap:wrap;justify-content:center">${dsDonut([{v:ck,c:'#7dffb0'},{v:tot-ck,c:'transparent'}],pc(ck)+'%','Check-in แล้ว',150,'rgba(255,255,255,.22)','#fff')}
       <div class="dsh3"><div><b>${fmt(tot)}</b><span>ลูกค้าในรายการ</span></div><div><b>${fmt(ck)}</b><span>Check-in แล้ว</span></div><div><b>${fmt(tot-ck)}</b><span>ยังไม่ได้เยี่ยม</span></div></div></div></div>
-    <div class="dstiles wide">${tile('g','📍',fmt(today),'Check-in วันนี้',null)}${tile(dueN?'a hot':'b','⏰',fmt(dueN),'ถึงกำหนดติดตาม',null)}${tile('b','📞',pc(ph)+'%','มีเบอร์โทร',pc(ph))}${tile('p','🗺️',pc(pn)+'%','มีพิกัดร้าน',pc(pn))}</div>
+    <div class="dstiles wide">${tile('g','📍',fmt(today),PV?'ครั้งที่ Check-in':'Check-in วันนี้',null)}${PV?tile('b','👥',fmt(dueN),'SF ที่ออกเยี่ยม',null):tile(dueN?'a hot':'b','⏰',fmt(dueN),'ถึงกำหนดติดตาม',null)}${tile('b','📞',pc(ph)+'%','มีเบอร์โทร',pc(ph))}${tile('p','🗺️',pc(pn)+'%','มีพิกัดร้าน',pc(pn))}</div>
     ${bpHtml}
     ${dsGroup('ผลการติดตามล่าสุด','📋',VR_GROUPS,A.map(c=>c.u?.lastRes).filter(Boolean),['#1e8e4e','#C0272D'])}
     ${dsGroup('สถานะลูกค้าปัจจุบัน','🏷️',ST_GROUPS,A.map(c=>c.u?.cust_status).filter(Boolean),['#0168B5','#6c4bd1','#d98200'],true)}
@@ -674,7 +709,7 @@ function renderDash(){
     ${sfTbl}
     <div class="box dc wide" id="trvBox"><h3>🚗 การเดินทางรวม</h3><span class="mut">กำลังคำนวณ…</span></div>
   </div>`;
-  fillTravelBox();
+  dsBind();fillTravelBox();
   $('#dsRef').onclick=async()=>{S.travel=null;if(S.user.sf==='ALL')await syncRecent();renderDash()};
 }
 
@@ -1081,10 +1116,16 @@ async function fillAdminAppr(silent,useCache){
   if(!silent)box.innerHTML='<div class="box"><h3>📋 อนุมัติ/ติดตามแผนเยี่ยม</h3><span class="mut">กำลังโหลด…</span></div>';
   try{await fillAdminApprInner(box,d,op,silent)}finally{S.apBusy=false;if(S.apDirty){S.apDirty=false;return fillAdminAppr(true,true)}if(S.apWait)S.apWait()}
 }
+const REPEAT_DAYS=45;
+async function getVisitHist(){const k=S.queue.length+'|'+(S.recVer||0);if(S.vh&&S.vh.k===k&&Date.now()-S.vh.t<60000)return S.vh.m;
+  const j=await api('log',{sf:S.user.sf,from:addDays(todayStr(),-100)}),ix={};j.cols.forEach((c,i)=>ix[c]=i);const m={},add=(id,t)=>{(m[String(id)]=m[String(id)]||new Set()).add(String(t).slice(0,10))};
+  j.rows.forEach(r=>{if(r[ix.type]==='CHECKIN')add(r[ix.id],r[ix.ts])});S.queue.forEach(q=>{if(q.rec.type==='CHECKIN')add(q.rec.id,q.rec.ts)});S.vh={k,t:Date.now(),m};return m}
 async function fillAdminApprInner(box,d,op,silent){
   let j;try{const td=todayStr(),lo=d<addDays(td,-35)?d:addDays(td,-35),hi=addDays(td,2)>d?addDays(td,2):d,pc=S.planCache;
     if(S.apCacheOk&&pc&&pc.lo<=lo&&pc.hi>=hi&&Date.now()-pc.t<60000)j=pc.j;else{j=await api('planList',{sf:'ALL',from:lo,to:hi});S.planCache={lo,hi,t:Date.now(),j}}}catch(e){if(!silent)box.innerHTML='<div class="box mut">โหลดแผนไม่ได้: '+esc(e.message)+'</div>';return}
   let T=[];try{T=await getTravel(!!silent&&!S.apCacheOk)}catch(e){}
+  let VH={};try{VH=await getVisitHist()}catch(e){}
+  const repOf=(id,pd)=>{const st=VH[String(id)];if(!st)return null;let b='';st.forEach(x=>{if(x<pd&&x>b)b=x});if(!b)return null;const n=dayDiff(b,pd);return n<REPEAT_DAYS?{d:b,n}:null};
   const firstOf=(sf,dt)=>{const g=trvOf(T,sf,dt);return g&&g.stops.length?hhmm(g.stops[0].ts):'-'};
   const kmOf=(sf,dt)=>{const g=trvOf(T,sf,dt);return g?km1(g.m):'-'};
   const closeCell=(sf,dt,has)=>{const rq=(S.closeReq||{})[sf+'|'+dt],c=(S.closes||{})[sf+'|'+dt];if(rq&&!c)return `<span style="color:#b26a00">📨 ${esc(rq.note||'ปิดงานกรณีพิเศษ')}</span><br><button class="btn red" data-ca="${esc(rq.close_id)}" style="width:auto;padding:2px 6px;font-size:12px">✅ อนุมัติ</button> <button class="btn grey" data-ro="${esc(rq.close_id)}" style="width:auto;padding:2px 6px;font-size:12px">↩️ ปฏิเสธ</button>`;if(c)return `${c.mode==='BRANCH'?'🏠 สาขา':c.mode==='ADMIN'?'🛡️ หน.ปิดงานแทน':'📸 ร้าน'} ${hhmm(c.ts)}${c.mode==='ADMIN'&&c.note?` <span class="mut" title="${esc(c.note)}">ⓘ</span>`:''}${c.photo&&c.photo.startsWith('http')?` <a href="${esc(c.photo)}" target="_blank" rel="noopener">รูป</a>`:''} <br>${c.status==='APPROVED'?'<span style="color:var(--ok)">✅ อนุมัติแล้ว</span>':`<button class="btn red" data-ca="${esc(c.close_id)}" style="width:auto;padding:2px 6px;font-size:12px">✅ อนุมัติ</button>`} <button class="btn grey" data-ro="${esc(c.close_id)}" style="width:auto;padding:2px 6px;font-size:12px">↩️ ส่งกลับ</button>`;return has?`<span style="color:var(--red)">ยังไม่ปิด</span>`:'-'};
@@ -1094,16 +1135,20 @@ async function fillAdminApprInner(box,d,op,silent){
   const rows=sfs.map(sf=>{const p=P[sf],ex=p?p.extra:(j.ci[d+'|'+sf]||0),pl=p?p.ids.length:0,dn=p?p.done.length:0;
     const areaFlag=(()=>{const g=trvOf(T,sf,d);if(!p||!g||!g.stops.length)return'';const x=g.stops[0],gap=areaGap(p.ids,x.lat,x.lng);return gap!=null&&gap>AREA_KM*1000?`<br><span style="color:var(--red);font-size:11.5px;font-weight:600">🚩 นอกพื้นที่ ${km1(gap)} กม.</span>`:''})();
     return `<tr><td>${sfShort(sf)}${areaFlag}</td><td>${p?(STAT_TH[p.status]||p.status):'<span class="mut">ไม่ได้ส่ง</span>'}</td><td>${pl||'-'}</td><td>${p?dn:'-'}</td><td>${pl?Math.round(dn*100/pl)+'%':'-'}</td><td>${ex||'-'}</td><td>${firstOf(sf,d)}</td><td>${kmOf(sf,d)}</td><td>${closeCell(sf,d,(p?p.extra+p.done.length:0)+ex>0||!!trvOf(T,sf,d))}</td></tr>`}).join('');
-  const det=shown.sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:a.sf<b.sf?-1:1).map(p=>`<details class="box" style="margin:6px 0" data-k="${esc(p.plan_id)}"${p.status==='SUBMITTED'||op.has(p.plan_id)?' open':''}><summary><b>${sfShort(p.sf)}</b> · แผน ${ddmm(p.date)} · ${STAT_TH[p.status]||p.status} · ${p.ids.length} ร้าน (เยี่ยมแล้ว ${p.done.length})${p.status==='SUBMITTED'?' 👈':''}</summary>
-    <div style="margin-top:6px">${p.ids.map((id,i)=>{const c=S.byId[id];return `<div class="s">${p.done.includes(id)?'✅':'⬜'} ${i+1}. ${esc(c?title(c):id)} · ${esc(c?[V(c,'subd'),V(c,'dist')].filter(Boolean).join(' / '):'')}${(()=>{const g=trvOf(T,p.sf,p.date),st=g&&g.stops.find(x=>x.id===id);return (st?` · 🕐 ${hhmm(st.ts)}`:'')+(()=>{const q=shopPin(c);const pt=st&&st.lat&&st.lng?{lat:st.lat,lng:st.lng,t:'📍 ตำแหน่งเช็คอินจริง'}:q?{lat:q.lat,lng:q.lng,t:'📌 หมุดร้าน'}:null;return pt?` · <a href="https://www.google.com/maps?q=${pt.lat},${pt.lng}" target="_blank" rel="noopener" title="${pt.t}">${pt.t.slice(0,2)} Map</a>`:''})()})()}</div>`}).join('')}</div>
+  const det=shown.sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:a.sf<b.sf?-1:1).map(p=>`<details class="box" style="margin:6px 0" data-k="${esc(p.plan_id)}"${p.status==='SUBMITTED'||op.has(p.plan_id)?' open':''}><summary><b>${sfShort(p.sf)}</b> · แผน ${ddmm(p.date)} · ${STAT_TH[p.status]||p.status} · ${p.ids.length} ร้าน (เยี่ยมแล้ว ${p.done.length})${(()=>{const n=p.ids.filter(id=>repOf(id,p.date)).length;return n?` · <span style="color:#b26a00;font-weight:700">⚠️ ซ้ำ ${n} ร้าน</span>`:''})()}${p.status==='SUBMITTED'?' 👈':''}</summary>
+    <div style="margin-top:6px">${p.ids.map((id,i)=>{const c=S.byId[id];return `<div class="s">${p.done.includes(id)?'✅':'⬜'} ${i+1}. ${esc(c?title(c):id)}${(()=>{const r=repOf(id,p.date);return r?` <span class="tag warn" title="เยี่ยมครั้งล่าสุด ${r.d}">⚠️ เยี่ยมซ้ำ ${ddmm(r.d)} (${r.n} วันก่อน)</span>`:''})()} · ${esc(c?[V(c,'subd'),V(c,'dist')].filter(Boolean).join(' / '):'')}${(()=>{const g=trvOf(T,p.sf,p.date),st=g&&g.stops.find(x=>x.id===id);return (st?` · 🕐 ${hhmm(st.ts)}`:'')+(()=>{const q=shopPin(c);const pt=st&&st.lat&&st.lng?{lat:st.lat,lng:st.lng,t:'📍 ตำแหน่งเช็คอินจริง'}:q?{lat:q.lat,lng:q.lng,t:'📌 หมุดร้าน'}:null;return pt?` · <a href="https://www.google.com/maps?q=${pt.lat},${pt.lng}" target="_blank" rel="noopener" title="${pt.t}">${pt.t.slice(0,2)} Map</a>`:''})()})()}</div>`}).join('')}</div>
     ${p.note?`<div class="mut">หมายเหตุ: ${esc(p.note)}</div>`:''}
     <div class="acts">${(()=>{const g=trvOf(T,p.sf,p.date),B=branchPt();let pts=g&&g.stops.length?g.stops.map(x=>[x.lat,x.lng]):p.ids.map(id=>{const q=S.byId[id]&&shopPin(S.byId[id]);return q?[q.lat,q.lng]:null}).filter(Boolean);if(B&&pts.length)pts=[[B.lat,B.lng],...pts];pts=pts.slice(0,10);return pts.length>1?`<a class="btn ghost" style="text-decoration:none;text-align:center" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/${pts.map(q=>q.join(',')).join('/')}">🗺️ ดูเส้นทางทั้งหมดใน Map</a>`:pts.length?`<a class="btn ghost" style="text-decoration:none;text-align:center" target="_blank" rel="noopener" href="https://www.google.com/maps?q=${pts[0].join(',')}">🗺️ ดูใน Map</a>`:''})()}${p.status==='SUBMITTED'?`<button class="btn red" data-ad="ok" data-id="${esc(p.plan_id)}">✅ อนุมัติ</button><button class="btn grey" data-ad="no" data-id="${esc(p.plan_id)}">❌ ส่งกลับ</button>`:''}<button class="btn grey" data-ad="clr" data-id="${esc(p.plan_id)}">🗑️ ล้างแผน (ให้เป็น 0)</button>${p.status==='APPROVED'?`<button class="btn ghost" data-ad="gt" data-id="${esc(p.plan_id)}">🔗 สร้างงานใน GO TASK</button>`:''}</div></details>`).join('');
   box.innerHTML=`<div class="box"><h3>📋 อนุมัติ/ติดตามแผนเยี่ยม${pend?` <span class="tag warn">รออนุมัติ ${pend}</span>`:''}</h3>
     <div class="mut" style="margin:-4px 0 6px">⏱️ อัปเดตอัตโนมัติทุก 15 วินาที · ล่าสุด ${new Date().toLocaleTimeString('th-TH')} <a href="#" id="apRef">🔄 รีเฟรช</a></div>
     ${LIVE_POS.includes(S.user.name)?`<div id="posWrap" style="margin-bottom:8px"><button type="button" id="posTgl" class="dslive ${S.live?'on':'off'}"><i></i>Live · ${S.live?'เปิดอยู่':'ปิดอยู่'}</button>${S.live?`<div class="gps" id="posBox" style="margin-top:6px">${S.posHtml||'<b>📍 ตำแหน่งสด</b> <span class="mut">กำลังโหลด…</span>'}</div>`:''}</div>`:''}<div class="field" style="display:flex;align-items:center;gap:6px"><button class="btn ghost" id="apPrev" style="width:auto;padding:8px 12px;font-size:15px">◀</button><input type="date" id="apD" value="${d}" style="flex:1"><button class="btn ghost" id="apNext" style="width:auto;padding:8px 12px;font-size:15px">▶</button></div><div style="overflow:auto"><table class="t"><tr><th>SF</th><th>สถานะ</th><th>แผน</th><th>เยี่ยม</th><th>%</th><th>นอกแผน</th><th>Check-in แรก</th><th>กม.</th><th>ปิดงาน</th></tr>${rows}</table></div>
+    ${(()=>{const pp=j.plans.filter(x=>x.status==='SUBMITTED'),pc=sfs.map(sf=>(S.closes||{})[sf+'|'+d]).filter(c=>c&&c.status==='CLOSED');return (pp.length||pc.length)?`<div class="acts">${pp.length?`<button class="btn red" id="apAllPlan">✅ อนุมัติแผนทั้งหมด (${pp.length})</button>`:''}${pc.length?`<button class="btn red" id="apAllClose">✅ อนุมัติปิดงานทั้งหมด (${pc.length}) · ${ddmm(d)}</button>`:''}</div>`:''})()}
     <p class="mut" style="margin:6px 0 0">🚩 = Check-in แรกห่างร้านในแผนที่ใกล้สุดเกิน ${AREA_KM} กม. · กม. = ระยะทางจริงจากพิกัด Check-in ของวันนั้น (${branchPt()?routeTxt():'ระหว่างร้านเท่านั้น — ยังไม่ได้ตั้งพิกัดสาขา'}) · รวมวันนี้ ${km1(sfs.reduce((a,x)=>a+(trvOf(T,x,d)?trvOf(T,x,d).m:0),0))} กม.</p>
     <div class="acts"><button class="btn ghost" id="apX">📗 Excel ติดตามแผน 30 วัน</button></div></div>${det}`;
   posFill();const tg=$('#posTgl');if(tg)tg.onclick=()=>{S.live=!S.live;lsSet('gw_live',S.live);if(!S.live)S.posHtml='';fillAdminAppr(true,true)};
+  const bulk=async(label,items,fn,after)=>{if(!items.length||!confirm(`${label} ${items.length} รายการ?`))return;let k=0;try{for(const it of items){showLoading(`กำลังอนุมัติ ${k+1}/${items.length}…`);await fn(it);k++}hideLoading();toast(`อนุมัติแล้ว ${k} รายการ`)}catch(err){hideLoading();toast(`อนุมัติได้ ${k}/${items.length} รายการ — ${err.message}`,5000)}after();fillAdminAppr()};
+  const bp=$('#apAllPlan');if(bp)bp.onclick=()=>bulk('อนุมัติแผนทั้งหมด',j.plans.filter(x=>x.status==='SUBMITTED'),p=>api('planDecide',{plan_id:p.plan_id,decision:'APPROVED',note:'',by:S.user.name}),()=>{S.planCache=null});
+  const bc=$('#apAllClose');if(bc)bc.onclick=()=>bulk('อนุมัติปิดงานทั้งหมด',sfs.map(sf=>(S.closes||{})[sf+'|'+d]).filter(c=>c&&c.status==='CLOSED'),c=>api('closeDecide',{close_id:c.close_id,by:S.user.name}),()=>{S.travel=null});
   $('#apRef').onclick=e=>{e.preventDefault();S.travel=null;fillAdminAppr(true)};
   const goDay=nd=>{S.apprDate=nd;const di=$('#apD');if(di)di.value=nd;const tb=box.querySelector('table');if(tb)tb.style.opacity='.45';
     if(S.apWait)S.apWait();S.apWait=waitToast(`⏳ กำลังเลื่อนไป ${ddmm(nd)} รอสักครู่…`);fillAdminAppr(true,true)};
