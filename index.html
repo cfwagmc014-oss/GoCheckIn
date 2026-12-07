@@ -121,7 +121,7 @@ table.t{width:100%;border-collapse:collapse;font-size:13px}table.t th,table.t td
 .mut{color:var(--mut);font-size:13px}
 .demo{background:#fff1d6;color:#8a5600;font-size:12.5px;text-align:center;padding:4px}
 .chk{display:flex;gap:14px;flex-wrap:wrap}.chk label{display:flex;gap:6px;align-items:center;font-size:14px}
-</style>
+.dstrv{margin-left:auto;border:0;background:#C0272D;color:#fff;border-radius:999px;padding:6px 12px;font:inherit;font-weight:700;font-size:13px;cursor:pointer}</style>
 </head>
 <body>
 <div id="demoBar" class="demo hide">โหมดทดลอง — ข้อมูลเก็บในเครื่องนี้เท่านั้น (ตั้งค่า API_URL เพื่อเชื่อม Google Sheets)</div>
@@ -675,8 +675,9 @@ function dsPeriod(){const R=dsRange(S.dsP),key=R.from+'|'+S.user.sf+'|'+S.queue.
   const E={visits:0,lastVisit:'',lastRes:'',cust_status:undefined,not_buy_reason:undefined};
   return{label:R.label,err:c.err,A:S.all.map(x=>({...x,u:{...(x.u||{}),...(by[x.id]||E)}}))}}
 function dsBar(){const m=S.dsP.mode,v=S.dsP.v||(m==='month'?todayStr().slice(0,7):todayStr());
-  return `<div class="dc wide dsper"><b>📅 ช่วงเวลา</b><div class="dschips">${[['all','ทั้งหมด'],['month','รายเดือน'],['day','รายวัน']].map(([k,t])=>`<button type="button" data-pm="${k}" class="${m===k?'on':''}">${t}</button>`).join('')}</div>${m==='all'?'':`<div class="dsnav"><button type="button" data-pn="-1">◀</button><input type="${m==='month'?'month':'date'}" id="dsPv" value="${v}"><button type="button" data-pn="1">▶</button></div>`}</div>`}
+  return `<div class="dc wide dsper"><b>📅 ช่วงเวลา</b><div class="dschips">${[['all','ทั้งหมด'],['month','รายเดือน'],['day','รายวัน']].map(([k,t])=>`<button type="button" data-pm="${k}" class="${m===k?'on':''}">${t}</button>`).join('')}</div>${m==='all'?'':`<div class="dsnav"><button type="button" data-pn="-1">◀</button><input type="${m==='month'?'month':'date'}" id="dsPv" value="${v}"><button type="button" data-pn="1">▶</button></div>`}<button type="button" class="dstrv" id="dsTrv">📄 สรุปเดินทาง PDF</button></div>`}
 function dsBind(){const el=$('#pDash');
+  const tb=$('#dsTrv');if(tb)tb.onclick=()=>{const P=S.dsP,v=P.v||(P.mode==='month'?todayStr().slice(0,7):todayStr());openTravelDlg(S.user.sf==='ALL'?'*':S.user.sf,P.mode==='month'?v+'-01':P.mode==='day'?v:todayStr(),P.mode==='day'?'day':'month')};
   el.querySelectorAll('[data-pm]').forEach(b=>b.onclick=()=>{const m=b.dataset.pm;S.dsP={mode:m,v:m==='month'?todayStr().slice(0,7):m==='day'?todayStr():''};renderDash()});
   el.querySelectorAll('[data-pn]').forEach(b=>b.onclick=()=>{const P=S.dsP,n=+b.dataset.pn,v=P.v||(P.mode==='month'?todayStr().slice(0,7):todayStr());P.v=P.mode==='month'?addMon(v,n):addDays(v,n);renderDash()});
   const i=$('#dsPv');if(i)i.onchange=()=>{if(i.value){S.dsP.v=i.value;renderDash()}}}
@@ -771,7 +772,7 @@ function printTravelDoc(user,mode,val,d){
   let el=$('#printView');if(!el){el=document.createElement('div');el.id='printView';document.body.appendChild(el)}
   el.innerHTML=html;window.print();
 }
-async function openTravelDlg(defUser,defDate){
+async function openTravelDlg(defUser,defDate,defMode){
   let d;try{d=await getTravel()}catch(e){return toast(e.message,4000)}
   const admin=S.user.sf==='ALL',us=[...new Set(d.map(x=>x.user))].sort();
   const dd=defDate||todayStr();let ov=$('#trvDlg');if(ov)ov.remove();ov=document.createElement('div');ov.id='trvDlg';
@@ -784,7 +785,8 @@ async function openTravelDlg(defUser,defDate){
   <p class="mut" style="margin:0 0 8px">เลือก “บันทึกเป็น PDF” ในหน้าต่างพิมพ์ · ข้อมูลย้อนหลังประมาณ 3 เดือน</p>
   <div class="acts"><button class="btn red" id="tdGo">📄 สร้าง PDF</button><button class="btn ghost" id="tdX">ปิด</button></div></div>`;
   document.body.appendChild(ov);
-  const sync=()=>{const dy=$('#tdM').value==='day';$('#tdDw').style.display=dy?'':'none';$('#tdMw').style.display=dy?'none':''};$('#tdM').onchange=sync;
+  if(defMode==='day')$('#tdM').value='day';
+  const sync=()=>{const dy=$('#tdM').value==='day';$('#tdDw').style.display=dy?'':'none';$('#tdMw').style.display=dy?'none':''};$('#tdM').onchange=sync;sync();
   $('#tdX').onclick=()=>ov.remove();ov.onclick=e=>{if(e.target===ov)ov.remove()};
   $('#tdGo').onclick=()=>{const mode=$('#tdM').value,u=admin?$('#tdU').value:S.user.sf,val=mode==='day'?$('#tdD').value:$('#tdMo').value;if(!val)return toast('เลือกวัน/เดือนก่อน');ov.remove();printTravelDoc(u,mode,val,d)};
 }
@@ -804,10 +806,9 @@ async function fillTravelBox(){
     else{const U={};M.forEach(x=>{const o=U[x.user]||(U[x.user]={m:0,s:0,d:0});o.m+=x.m;o.s+=x.stops.length;o.d++});
       body=`<div class="kv"><span>ระยะทางรวมทั้งทีม</span><span><b>${km1(tot)}</b> กม.</span><span>ร้านที่ Check-in</span><span>${fmt(stops)} ร้าน</span></div><div style="overflow:auto;margin-top:8px"><table class="t"><tr><th>SF</th><th>วัน</th><th>ร้าน</th><th>กม.รวม</th><th>กม./วัน</th></tr>${Object.entries(U).sort((a,b)=>b[1].m-a[1].m).map(([k,o])=>`<tr><td>${k==='Admin'?'Admin':sfShort(k)}</td><td>${o.d}</td><td>${o.s}</td><td>${km1(o.m)}</td><td>${km1(o.m/o.d)}</td></tr>`).join('')}</table></div>`}
     box.innerHTML=`<h3>🚗 การเดินทางรวม · ${monTh}</h3><div class="field"><select id="trvM">${months.map(m=>`<option value="${m}"${m===mon?' selected':''}>${new Date(m+'-01').toLocaleDateString('th-TH',{month:'long',year:'numeric'})}</option>`).join('')}</select></div>${body}
-      <p class="mut" style="margin:8px 0 0">คำนวณเป็นเส้นตรง: ${routeTxt()}${branchPt()?'':' (ยังไม่ได้ตั้งพิกัดสาขา — ตั้งได้ในหน้าแผนวันนี้)'}</p><div class="acts"><button class="btn red" id="trvX">📄 PDF สรุปเดินทาง</button></div>`;
+      <p class="mut" style="margin:8px 0 0">คำนวณเป็นเส้นตรง: ${routeTxt()}${branchPt()?'':' (ยังไม่ได้ตั้งพิกัดสาขา — ตั้งได้ในหน้าแผนวันนี้)'}</p>`;
     $('#trvM').onchange=e=>{box.dataset.m=e.target.value;fillTravelBox()};
-    $('#trvX').onclick=()=>openTravelDlg(admin?'*':S.user.sf,mon+'-01');
-    box.querySelectorAll('.trvday').forEach(r=>r.onclick=()=>openTravelDlg(S.user.sf,r.dataset.d));
+        box.querySelectorAll('.trvday').forEach(r=>r.onclick=()=>openTravelDlg(S.user.sf,r.dataset.d,'day'));
   }catch(e){box.innerHTML='<h3>🚗 การเดินทางรวม</h3><span class="mut">โหลดไม่ได้: '+esc(e.message)+'</span>'}
 }
 
