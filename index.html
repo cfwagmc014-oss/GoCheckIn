@@ -43,7 +43,7 @@ textarea{min-height:70px;resize:vertical}
 .card.done{opacity:.55}.card.done .pnum{background:var(--ok)}
 .acts{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}.acts .btn{padding:7px 10px;font-size:13.5px;width:auto;text-decoration:none;display:inline-flex;align-items:center;gap:4px}
 #printView{display:none}
-@media print{body>*:not(#printView){display:none!important}#printView{display:block!important;padding:14px;color:#000;background:#fff;font-family:'Sarabun',sans-serif}#printView table{width:100%;border-collapse:collapse;font-size:12px}#printView th,#printView td{border:1px solid #999;padding:4px 6px;text-align:left}#printView th{background:#eee}#printView h1{font-size:20px;margin:0 0 4px;color:#C0272D}#printView .k{display:flex;gap:18px;margin:10px 0;font-size:14px}#printView .k b{display:block;font-size:20px}}
+@media print{body>*:not(#printView){display:none!important}#printView{display:block!important;padding:14px;color:#000;background:#fff;font-family:'Sarabun',sans-serif}#printView table{width:100%;border-collapse:collapse;font-size:12px}#printView th,#printView td{border:1px solid #999;padding:4px 6px;text-align:left}#printView th{background:#eee}#printView,#printView *{-webkit-print-color-adjust:exact;print-color-adjust:exact}#printView .pg{page-break-after:always}#printView .pg:last-child{page-break-after:auto}#printView .cmp td,#printView .cmp th{padding:2px 6px;font-size:11px}#printView h1{font-size:20px;margin:0 0 4px;color:#C0272D}#printView .k{display:flex;gap:18px;margin:10px 0;font-size:14px}#printView .k b{display:block;font-size:20px}}
 .card.vac{border:2px solid #e0a800;background:#fff9db}
 .tags{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
 .tag{font-size:11.5px;padding:2px 8px;border-radius:99px;background:#eef0f6;color:#46506a}
@@ -733,26 +733,60 @@ const stopRow=(x,i)=>{const c=S.byId[x.id];return [i+1,hhmm(x.ts),x.id,c?title(c
 const STOP_HEAD=['ลำดับ','เวลา','รหัสสมาชิก','ชื่อร้าน','ตำบล/อำเภอ','ระยะจากจุดก่อนหน้า (กม.)','ลิงก์พิกัด Check-in','ละติจูดร้าน','ลองจิจูดร้าน','ละติจูด Check-in','ลองจิจูด Check-in'];
 const routeTxt=()=>'สาขา → ร้านที่เยี่ยมจริงตามลำดับ (ปิดงานที่สาขา = นับขากลับ · ปิดที่ร้านสุดท้ายหรือยังไม่ปิดงาน = ไม่นับขากลับ)';
 const backRow=(g,n)=>g.hasB&&g.back>0?[n+1,'','','กลับสาขา Go Wholesale ระยอง','',+km1(g.back),'']:null;
-async function exportTravelXlsx(user,date,d){
-  await loadXlsx();const g=trvOf(d,user,date);if(!g)return toast('ยังไม่มี Check-in พร้อมพิกัดในวันนี้');
-  const mon=date.slice(0,7),days=d.filter(x=>x.user===user&&x.date.startsWith(mon)).sort((a,b)=>a.date<b.date?-1:1);
-  const wb=XLSX.utils.book_new(),A=g.stops;
-  const sum=[['สรุปการเดินทาง',sfShort(user)],['วันที่',date],['จำนวนร้านที่ Check-in',A.length],['เวลา Check-in แรก',hhmm(A[0].ts)],['เวลา Check-in สุดท้าย',hhmm(A[A.length-1].ts)],['ระยะทางรวม (กม.)',+km1(g.m)],['จากสาขา → ร้านแรก (กม.)',g.hasB?+km1(A[0].leg):'ยังไม่ได้ตั้งพิกัดสาขา'],['ระหว่างร้าน (กม.)',+km1(g.m-g.back-(g.hasB?A[0].leg:0))],...(g.back>0?[['ร้านสุดท้าย → กลับสาขา (กม.)',+km1(g.back)]]:[]),['เวลาแรก',hhmm(A[0].ts)],['เวลาสุดท้าย',hhmm(A[A.length-1].ts)],['หมายเหตุ','คำนวณเป็นเส้นตรง: '+routeTxt()+' ตัวเลขจริงบนถนนอาจสูงกว่าเล็กน้อย']];
-  const w1=XLSX.utils.aoa_to_sheet(sum);w1['!cols']=[{wch:26},{wch:60}];XLSX.utils.book_append_sheet(wb,w1,'สรุป');
-  const w2=XLSX.utils.aoa_to_sheet([STOP_HEAD,...A.map(stopRow),...(backRow(g,A.length)?[backRow(g,A.length)]:[])]);w2['!cols']=[{wch:7},{wch:8},{wch:14},{wch:34},{wch:24},{wch:22},{wch:40},{wch:13},{wch:13},{wch:13},{wch:13}];XLSX.utils.book_append_sheet(wb,w2,'รายร้าน');
-  const w3=XLSX.utils.aoa_to_sheet([['วันที่','จำนวนร้าน','ระยะทางรวม (กม.)'],...days.map(x=>[x.date,x.stops.length,+km1(x.m)]),['รวมเดือนนี้',days.reduce((a,x)=>a+x.stops.length,0),+km1(days.reduce((a,x)=>a+x.m,0))]]);w3['!cols']=[{wch:14},{wch:12},{wch:20}];XLSX.utils.book_append_sheet(wb,w3,'รายวันในเดือน');
-  XLSX.writeFile(wb,`GW_Travel_${sfShort(user)}_${date.replace(/-/g,'')}.xlsx`);
-}
-function printTravel(user,date,d){
-  const g=trvOf(d,user,date);if(!g)return toast('ยังไม่มี Check-in พร้อมพิกัดในวันนี้');
+const TH_WD=['อา','จ','อ','พ','พฤ','ศ','ส'];
+const wdOf=ds=>TH_WD[new Date(ds+'T12:00:00').getDay()];
+const dmy=ds=>ds.slice(8)+'/'+ds.slice(5,7)+'/'+ds.slice(0,4);
+const uName=u=>u==='Admin'?'Admin':sfShort(u);
+function trvDayPage(g){
   const A=g.stops,mins=Math.round((new Date(A[A.length-1].ts)-new Date(A[0].ts))/60000);
-  let el=$('#printView');if(!el){el=document.createElement('div');el.id='printView';document.body.appendChild(el)}
-  el.innerHTML=`<h1>สรุปการเดินทางเยี่ยมลูกค้า · Go Wholesale ST.14</h1><div>${esc(sfShort(user))} · ${new Date(date).toLocaleDateString('th-TH',{weekday:'long',day:'numeric',month:'long',year:'numeric'})}</div>
+  return `<section class="pg"><h1>สรุปการเดินทางเยี่ยมลูกค้า · Go Wholesale ST.14</h1><div>${esc(uName(g.user))} · ${new Date(g.date+'T12:00:00').toLocaleDateString('th-TH',{weekday:'long',day:'numeric',month:'long',year:'numeric'})}</div>
   <div class="k"><div><b>${km1(g.m)} กม.</b>ระยะทางรวม</div><div><b>${A.length}</b>ร้านที่ Check-in</div><div><b>${hhmm(A[0].ts)}–${hhmm(A[A.length-1].ts)}</b>Check-in แรก–สุดท้าย${mins>0?` (${Math.floor(mins/60)} ชม. ${mins%60} น.)`:''}</div></div>
   <table><tr><th>#</th><th>เวลา</th><th>ร้าน</th><th>ตำบล/อำเภอ</th><th>กม. จากจุดก่อนหน้า</th></tr>${g.hasB?`<tr><td></td><td></td><td>🏬 ออกจากสาขา Go Wholesale ระยอง</td><td></td><td>0.0</td></tr>`:''}${A.map((x,i)=>{const r=stopRow(x,i);return `<tr><td>${r[0]}</td><td>${r[1]}</td><td>${esc(r[2])} ${esc(r[3])}</td><td>${esc(r[4])}</td><td>${r[5].toFixed(1)}</td></tr>`}).join('')}${g.hasB&&g.back>0?`<tr><td></td><td></td><td>🏬 กลับสาขา Go Wholesale ระยอง</td><td></td><td>${km1(g.back)}</td></tr>`:''}</table>
-  <p style="font-size:11px;color:#555">คำนวณเป็นเส้นตรง: ${routeTxt()}</p>`;
-  const done=()=>{window.removeEventListener('afterprint',done)};window.addEventListener('afterprint',done);
-  window.print();
+  <p style="font-size:11px;color:#555">คำนวณเป็นเส้นตรง: ${routeTxt()}</p></section>`;
+}
+function trvMonthPage(user,mon,days){
+  const [y,m]=mon.split('-').map(Number),nd=new Date(y,m,0).getDate(),by={};days.forEach(x=>by[x.date]=x);
+  const tot=days.reduce((a,x)=>a+x.m,0),st=days.reduce((a,x)=>a+x.stops.length,0),mx=Math.max(1,...days.map(x=>x.m));
+  let rows='';for(let i=1;i<=nd;i++){const ds=`${mon}-${String(i).padStart(2,'0')}`,x=by[ds];
+    rows+=`<tr style="${x?'':'color:#999'}"><td>${String(i).padStart(2,'0')}/${String(m).padStart(2,'0')} (${wdOf(ds)})</td><td style="text-align:right">${x?x.stops.length:'–'}</td><td style="text-align:right">${x?km1(x.m):'–'}</td><td style="width:42%">${x?`<div style="background:#C0272D;height:8px;width:${Math.max(2,x.m/mx*100)}%"></div>`:''}</td></tr>`}
+  return `<section class="pg"><h1>ภาพรวมการเดินทางรายเดือน · Go Wholesale ST.14</h1><div>${esc(uName(user))} · ${new Date(mon+'-15T12:00:00').toLocaleDateString('th-TH',{month:'long',year:'numeric'})}</div>
+  <div class="k"><div><b>${km1(tot)} กม.</b>ระยะทางรวม</div><div><b>${fmt(st)}</b>ร้านที่ Check-in</div><div><b>${days.length}</b>วันที่ออกเยี่ยม</div><div><b>${days.length?km1(tot/days.length):'0.0'}</b>กม./วัน</div></div>
+  <table class="cmp"><tr><th>วันที่</th><th>จำนวนร้าน</th><th>ระยะทาง (กม.)</th><th></th></tr>${rows}<tr style="font-weight:700;background:#eee"><td>รวม</td><td style="text-align:right">${fmt(st)}</td><td style="text-align:right">${km1(tot)}</td><td></td></tr></table>
+  <p style="font-size:11px;color:#555">คำนวณเป็นเส้นตรง: ${routeTxt()} · หน้าถัดไปเป็นรายละเอียดรายวัน วันละ 1 แผ่น</p></section>`;
+}
+function trvTeamPage(mon,list){
+  const U={};list.forEach(x=>{const o=U[x.user]||(U[x.user]={m:0,s:0,d:0});o.m+=x.m;o.s+=x.stops.length;o.d++});
+  const T=Object.values(U),tm=T.reduce((a,o)=>a+o.m,0),ts=T.reduce((a,o)=>a+o.s,0);
+  return `<section class="pg"><h1>ภาพรวมการเดินทางทั้งทีม · Go Wholesale ST.14</h1><div>${new Date(mon+'-15T12:00:00').toLocaleDateString('th-TH',{month:'long',year:'numeric'})}</div>
+  <div class="k"><div><b>${km1(tm)} กม.</b>ระยะทางรวมทีม</div><div><b>${fmt(ts)}</b>ร้านที่ Check-in</div><div><b>${T.length}</b>SF ที่ออกเยี่ยม</div></div>
+  <table><tr><th>SF</th><th>วันที่ออกเยี่ยม</th><th>ร้าน</th><th>กม.รวม</th><th>กม./วัน</th></tr>${Object.entries(U).sort((a,b)=>b[1].m-a[1].m).map(([k,o])=>`<tr><td>${uName(k)}</td><td>${o.d}</td><td>${o.s}</td><td>${km1(o.m)}</td><td>${km1(o.m/o.d)}</td></tr>`).join('')}<tr style="font-weight:700;background:#eee"><td>รวม</td><td></td><td>${ts}</td><td>${km1(tm)}</td><td></td></tr></table></section>`;
+}
+function printTravelDoc(user,mode,val,d){
+  const day=mode==='day';let html='';
+  const users=user==='*'?[...new Set(d.filter(x=>x.date.startsWith(val.slice(0,7))).map(x=>x.user))].sort():[user];
+  if(day){const gs=users.map(u=>trvOf(d,u,val)).filter(Boolean);if(!gs.length)return toast('วันที่เลือกยังไม่มี Check-in พร้อมพิกัด');html=gs.map(trvDayPage).join('')}
+  else{const mon=val;const all=d.filter(x=>x.date.startsWith(mon)&&users.includes(x.user));if(!all.length)return toast('เดือนที่เลือกยังไม่มีข้อมูลการเดินทาง');
+    if(user==='*')html+=trvTeamPage(mon,all);
+    users.forEach(u=>{const ds=all.filter(x=>x.user===u).sort((a,b)=>a.date<b.date?-1:1);if(!ds.length)return;html+=trvMonthPage(u,mon,ds)+ds.map(trvDayPage).join('')})}
+  let el=$('#printView');if(!el){el=document.createElement('div');el.id='printView';document.body.appendChild(el)}
+  el.innerHTML=html;window.print();
+}
+async function openTravelDlg(defUser,defDate){
+  let d;try{d=await getTravel()}catch(e){return toast(e.message,4000)}
+  const admin=S.user.sf==='ALL',us=[...new Set(d.map(x=>x.user))].sort();
+  const dd=defDate||todayStr();let ov=$('#trvDlg');if(ov)ov.remove();ov=document.createElement('div');ov.id='trvDlg';
+  ov.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:9999;display:flex;align-items:center;justify-content:center;padding:16px';
+  ov.innerHTML=`<div style="background:#fff;border-radius:14px;padding:16px;max-width:380px;width:100%;max-height:90vh;overflow:auto"><h3>📄 สรุปการเดินทาง (PDF)</h3>
+  ${admin?`<div class="field"><label>พอร์ต</label><select id="tdU"><option value="*">ทั้งทีม (ทุก SF)</option>${us.map(u=>`<option value="${esc(u)}"${u===defUser?' selected':''}>${uName(u)}</option>`).join('')}</select></div>`:''}
+  <div class="field"><label>ช่วงที่ต้องการ</label><select id="tdM"><option value="month">ทั้งเดือน (หน้า 1 ภาพรวม + รายวัน วันละ 1 แผ่น)</option><option value="day">เลือกวันเดียว</option></select></div>
+  <div class="field" id="tdDw" style="display:none"><label>วันที่</label><input type="date" id="tdD" value="${dd}"></div>
+  <div class="field" id="tdMw"><label>เดือน</label><input type="month" id="tdMo" value="${dd.slice(0,7)}"></div>
+  <p class="mut" style="margin:0 0 8px">เลือก “บันทึกเป็น PDF” ในหน้าต่างพิมพ์ · ข้อมูลย้อนหลังประมาณ 3 เดือน</p>
+  <div class="acts"><button class="btn red" id="tdGo">📄 สร้าง PDF</button><button class="btn ghost" id="tdX">ปิด</button></div></div>`;
+  document.body.appendChild(ov);
+  const sync=()=>{const dy=$('#tdM').value==='day';$('#tdDw').style.display=dy?'':'none';$('#tdMw').style.display=dy?'none':''};$('#tdM').onchange=sync;
+  $('#tdX').onclick=()=>ov.remove();ov.onclick=e=>{if(e.target===ov)ov.remove()};
+  $('#tdGo').onclick=()=>{const mode=$('#tdM').value,u=admin?$('#tdU').value:S.user.sf,val=mode==='day'?$('#tdD').value:$('#tdMo').value;if(!val)return toast('เลือกวัน/เดือนก่อน');ov.remove();printTravelDoc(u,mode,val,d)};
 }
 // กล่องสรุปในหน้า Dashboard (รายบุคคล / ผู้จัดการเห็นทั้งทีม)
 async function fillTravelBox(){
@@ -766,16 +800,14 @@ async function fillTravelBox(){
     let body='';
     if(!admin){const days=[...new Set(M.map(x=>x.date))].length,mx=Math.max(1,...M.map(x=>x.m));
       body=`<div class="kv"><span>ระยะทางรวมเดือนนี้</span><span><b>${km1(tot)}</b> กม.</span><span>วันที่ออกเยี่ยม</span><span>${days} วัน</span><span>ร้านที่ Check-in (มีพิกัด)</span><span>${fmt(stops)} ร้าน</span><span>เฉลี่ยต่อวัน</span><span>${days?km1(tot/days):0} กม.</span></div>
-      <h3 style="margin-top:12px">รายวัน (แตะเพื่อโหลดสรุปวันนั้น)</h3>${M.slice(0,14).map(x=>`<div class="hbar trvday" data-d="${x.date}" style="cursor:pointer"><span class="l">${x.date.slice(8)}/${x.date.slice(5,7)}</span><span class="p"><i style="width:${x.m/mx*100}%"></i></span><span class="n" style="width:auto">${km1(x.m)} กม. · ${x.stops.length} ร้าน</span></div>`).join('')}`}
+      <h3 style="margin-top:12px">รายวัน (แตะเพื่อสร้าง PDF วันนั้น)</h3>${M.slice(0,14).map(x=>`<div class="hbar trvday" data-d="${x.date}" style="cursor:pointer"><span class="l">${x.date.slice(8)}/${x.date.slice(5,7)}</span><span class="p"><i style="width:${x.m/mx*100}%"></i></span><span class="n" style="width:auto">${km1(x.m)} กม. · ${x.stops.length} ร้าน</span></div>`).join('')}`}
     else{const U={};M.forEach(x=>{const o=U[x.user]||(U[x.user]={m:0,s:0,d:0});o.m+=x.m;o.s+=x.stops.length;o.d++});
       body=`<div class="kv"><span>ระยะทางรวมทั้งทีม</span><span><b>${km1(tot)}</b> กม.</span><span>ร้านที่ Check-in</span><span>${fmt(stops)} ร้าน</span></div><div style="overflow:auto;margin-top:8px"><table class="t"><tr><th>SF</th><th>วัน</th><th>ร้าน</th><th>กม.รวม</th><th>กม./วัน</th></tr>${Object.entries(U).sort((a,b)=>b[1].m-a[1].m).map(([k,o])=>`<tr><td>${k==='Admin'?'Admin':sfShort(k)}</td><td>${o.d}</td><td>${o.s}</td><td>${km1(o.m)}</td><td>${km1(o.m/o.d)}</td></tr>`).join('')}</table></div>`}
     box.innerHTML=`<h3>🚗 การเดินทางรวม · ${monTh}</h3><div class="field"><select id="trvM">${months.map(m=>`<option value="${m}"${m===mon?' selected':''}>${new Date(m+'-01').toLocaleDateString('th-TH',{month:'long',year:'numeric'})}</option>`).join('')}</select></div>${body}
-      <p class="mut" style="margin:8px 0 0">คำนวณเป็นเส้นตรง: ${routeTxt()}${branchPt()?'':' (ยังไม่ได้ตั้งพิกัดสาขา — ตั้งได้ในหน้าแผนวันนี้)'}</p><div class="acts"><button class="btn ghost" id="trvX">📗 Excel สรุปเดือนนี้</button></div>`;
+      <p class="mut" style="margin:8px 0 0">คำนวณเป็นเส้นตรง: ${routeTxt()}${branchPt()?'':' (ยังไม่ได้ตั้งพิกัดสาขา — ตั้งได้ในหน้าแผนวันนี้)'}</p><div class="acts"><button class="btn red" id="trvX">📄 PDF สรุปเดินทาง</button></div>`;
     $('#trvM').onchange=e=>{box.dataset.m=e.target.value;fillTravelBox()};
-    $('#trvX').onclick=async()=>{try{await loadXlsx();const wb=XLSX.utils.book_new();
-      const w1=XLSX.utils.aoa_to_sheet([['SF','วันที่','จำนวนร้าน','ระยะทาง (กม.)'],...M.slice().sort((a,b)=>a.date<b.date?-1:1).map(x=>[x.user==='Admin'?'Admin':sfShort(x.user),x.date,x.stops.length,+km1(x.m)]),['รวม','',stops,+km1(tot)]]);w1['!cols']=[{wch:10},{wch:12},{wch:12},{wch:16}];XLSX.utils.book_append_sheet(wb,w1,'รายวัน');
-      XLSX.writeFile(wb,`GW_Travel_${admin?'ALL':sfShort(S.user.sf)}_${mon.replace('-','')}.xlsx`)}catch(e){toast(e.message,4000)}};
-    box.querySelectorAll('.trvday').forEach(r=>r.onclick=()=>exportTravelXlsx(S.user.sf,r.dataset.d,d));
+    $('#trvX').onclick=()=>openTravelDlg(admin?'*':S.user.sf,mon+'-01');
+    box.querySelectorAll('.trvday').forEach(r=>r.onclick=()=>openTravelDlg(S.user.sf,r.dataset.d));
   }catch(e){box.innerHTML='<h3>🚗 การเดินทางรวม</h3><span class="mut">โหลดไม่ได้: '+esc(e.message)+'</span>'}
 }
 
@@ -1028,9 +1060,9 @@ async function fillPlanTravel(sf,done,n){
   const el=$('#plTrv');if(!el)return;if(isFuture()){el.innerHTML='';return}
   const tok=S.trvTok=(S.trvTok||0)+1;
   try{const d=await getTravel(),g=trvOf(d,sf,PD());if(!$('#plTrv')||tok!==S.trvTok)return;
-    el.innerHTML=(n&&done>=n?'<b style="color:var(--ok)">🎉 จบแผนวันนี้แล้ว</b><br>':'')+(g?`🚗 วันนี้เดินทาง <b>${km1(g.m)} กม.</b> (${g.stops.length} จุด Check-in${g.hasB?` · สาขา → ร้านแรก ${km1(g.stops[0].leg)}${g.back>0?' + กลับสาขา '+km1(g.back):''}`:''})<div class="acts"><button class="btn red" id="plTX">📗 สรุปเดินทาง Excel</button><button class="btn ghost" id="plTP">📄 สรุปเดินทาง PDF</button></div>${closeUi(g)}`:'ยังไม่มี Check-in พร้อมพิกัดวันนี้ — เมื่อ Check-in แล้วจะสรุประยะทางให้ที่นี่')+branchUi();
+    el.innerHTML=(n&&done>=n?'<b style="color:var(--ok)">🎉 จบแผนวันนี้แล้ว</b><br>':'')+(g?`🚗 วันนี้เดินทาง <b>${km1(g.m)} กม.</b> (${g.stops.length} จุด Check-in${g.hasB?` · สาขา → ร้านแรก ${km1(g.stops[0].leg)}${g.back>0?' + กลับสาขา '+km1(g.back):''}`:''})<div class="acts"><button class="btn red" id="plTP">📄 สรุปเดินทาง PDF</button></div>${closeUi(g)}`:'ยังไม่มี Check-in พร้อมพิกัดวันนี้ — เมื่อ Check-in แล้วจะสรุประยะทางให้ที่นี่')+branchUi();
     bindBranch(sf);
-    if(g){$('#plTX').onclick=()=>exportTravelXlsx(sf,PD(),d);$('#plTP').onclick=()=>printTravel(sf,PD(),d);bindClose(sf,g)}
+    if(g){$('#plTP').onclick=()=>openTravelDlg(sf,PD());bindClose(sf,g)}
   }catch(e){console.error('plTrv',e)}
 }
 function bindPlan(sf,st){
