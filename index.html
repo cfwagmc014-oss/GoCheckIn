@@ -43,7 +43,7 @@ textarea{min-height:70px;resize:vertical}
 .card.done{opacity:.55}.card.done .pnum{background:var(--ok)}
 .acts{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}.acts .btn{padding:7px 10px;font-size:13.5px;width:auto;text-decoration:none;display:inline-flex;align-items:center;gap:4px}
 #printView{display:none}
-@media print{body>*:not(#printView){display:none!important}#printView{display:block!important;padding:14px;color:#000;background:#fff;font-family:'Sarabun',sans-serif}#printView table{width:100%;border-collapse:collapse;font-size:12px}#printView th,#printView td{border:1px solid #999;padding:4px 6px;text-align:left}#printView th{background:#eee}#printView,#printView *{-webkit-print-color-adjust:exact;print-color-adjust:exact}#printView .pg{page-break-after:always}#printView .pg:last-child{page-break-after:auto}#printView .cmp td,#printView .cmp th{padding:2px 6px;font-size:11px}#printView h1{font-size:20px;margin:0 0 4px;color:#C0272D}#printView .k{display:flex;gap:18px;margin:10px 0;font-size:14px}#printView .k b{display:block;font-size:20px}}
+@media print{body>*:not(#printView){display:none!important}#printView{display:block!important;padding:14px;color:#000;background:#fff;font-family:'Sarabun',sans-serif}#printView table{width:100%;border-collapse:collapse;font-size:12px}#printView th,#printView td{border:1px solid #999;padding:4px 6px;text-align:left}#printView th{background:#eee}#printView,#printView *{-webkit-print-color-adjust:exact;print-color-adjust:exact}#printView .pg{page-break-after:always}#printView .pg:last-child{page-break-after:auto}#printView .cmp td,#printView .cmp th{padding:1px 5px;font-size:10px}#printView h1{font-size:20px;margin:0 0 4px;color:#C0272D}#printView .k{display:flex;gap:18px;margin:10px 0;font-size:14px}#printView .k b{display:block;font-size:20px}}
 .card.vac{border:2px solid #e0a800;background:#fff9db}
 .tags{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
 .tag{font-size:11.5px;padding:2px 8px;border-radius:99px;background:#eef0f6;color:#46506a}
@@ -745,14 +745,22 @@ function trvDayPage(g){
   <table><tr><th>#</th><th>เวลา</th><th>ร้าน</th><th>ตำบล/อำเภอ</th><th>กม. จากจุดก่อนหน้า</th></tr>${g.hasB?`<tr><td></td><td></td><td>🏬 ออกจากสาขา Go Wholesale ระยอง</td><td></td><td>0.0</td></tr>`:''}${A.map((x,i)=>{const r=stopRow(x,i);return `<tr><td>${r[0]}</td><td>${r[1]}</td><td>${esc(r[2])} ${esc(r[3])}</td><td>${esc(r[4])}</td><td>${r[5].toFixed(1)}</td></tr>`}).join('')}${g.hasB&&g.back>0?`<tr><td></td><td></td><td>🏬 กลับสาขา Go Wholesale ระยอง</td><td></td><td>${km1(g.back)}</td></tr>`:''}</table>
   <p style="font-size:11px;color:#555">คำนวณเป็นเส้นตรง: ${routeTxt()}</p></section>`;
 }
+function trvStatusBlock(list){
+  const ids=[...new Set(list.flatMap(g=>g.stops.map(x=>x.id)))],m={};let none=0;
+  ids.forEach(id=>{const c=S.byId[id],k=c&&c.u&&c.u.cust_status?normSt(c.u.cust_status):'';if(k)m[k]=(m[k]||0)+1;else none++});
+  const known=new Set(CUST_STATUS),extra=Object.keys(m).filter(k=>!known.has(k)),mx=Math.max(1,...Object.values(m),none);
+  const cols=['#0168B5','#6c4bd1','#d98200'],row=(k,n,c)=>`<tr><td>${esc(k)}</td><td style="width:45%"><div style="background:${c};height:7px;width:${Math.max(n?2:0,n/mx*100)}%"></div></td><td style="text-align:right;width:40px"><b>${n}</b></td></tr>`;
+  const grp=ST_GROUPS.concat(extra.length?[['➖ ค่าอื่น',extra]]:[]);
+  return `<h2 style="font-size:14px;margin:10px 0 3px">สถานะลูกค้าปัจจุบัน — ร้านที่ Check-in ในเดือนนี้ (${ids.length} ร้าน)</h2><table class="cmp">${grp.map(([t,l],i)=>`<tr><th colspan="3" style="text-align:left">${esc(t)}</th></tr>`+l.map(k=>row(k,m[k]||0,cols[i]||'#8a93a6')).join('')).join('')}${none?`<tr><th colspan="3" style="text-align:left">➖ ยังไม่ได้ระบุสถานะ</th></tr>${row('ยังไม่ระบุสถานะ',none,'#8a93a6')}`:''}</table>`;
+}
 function trvMonthPage(user,mon,days){
   const [y,m]=mon.split('-').map(Number),nd=new Date(y,m,0).getDate(),by={};days.forEach(x=>by[x.date]=x);
   const tot=days.reduce((a,x)=>a+x.m,0),st=days.reduce((a,x)=>a+x.stops.length,0),mx=Math.max(1,...days.map(x=>x.m));
   let rows='';for(let i=1;i<=nd;i++){const ds=`${mon}-${String(i).padStart(2,'0')}`,x=by[ds];
-    rows+=`<tr style="${x?'':'color:#999'}"><td>${String(i).padStart(2,'0')}/${String(m).padStart(2,'0')} (${wdOf(ds)})</td><td style="text-align:right">${x?x.stops.length:'–'}</td><td style="text-align:right">${x?km1(x.m):'–'}</td><td style="width:42%">${x?`<div style="background:#C0272D;height:8px;width:${Math.max(2,x.m/mx*100)}%"></div>`:''}</td></tr>`}
+    rows+=`<tr style="${x?'':'color:#999'}"><td>${String(i).padStart(2,'0')}/${String(m).padStart(2,'0')} (${wdOf(ds)})</td><td style="text-align:right">${x?x.stops.length:'–'}</td><td style="text-align:right">${x?km1(x.m):'–'}</td><td style="text-align:center">${x?hhmm(x.stops[0].ts):'–'}</td><td style="text-align:center">${x?hhmm(x.stops[x.stops.length-1].ts):'–'}</td><td style="width:30%">${x?`<div style="background:#C0272D;height:8px;width:${Math.max(2,x.m/mx*100)}%"></div>`:''}</td></tr>`}
   return `<section class="pg"><h1>ภาพรวมการเดินทางรายเดือน · Go Wholesale ST.14</h1><div>${esc(uName(user))} · ${new Date(mon+'-15T12:00:00').toLocaleDateString('th-TH',{month:'long',year:'numeric'})}</div>
   <div class="k"><div><b>${km1(tot)} กม.</b>ระยะทางรวม</div><div><b>${fmt(st)}</b>ร้านที่ Check-in</div><div><b>${days.length}</b>วันที่ออกเยี่ยม</div><div><b>${days.length?km1(tot/days.length):'0.0'}</b>กม./วัน</div></div>
-  <table class="cmp"><tr><th>วันที่</th><th>จำนวนร้าน</th><th>ระยะทาง (กม.)</th><th></th></tr>${rows}<tr style="font-weight:700;background:#eee"><td>รวม</td><td style="text-align:right">${fmt(st)}</td><td style="text-align:right">${km1(tot)}</td><td></td></tr></table>
+  <table class="cmp"><tr><th>วันที่</th><th>จำนวนร้าน</th><th>ระยะทาง (กม.)</th><th>Check-in แรก</th><th>Check-in สุดท้าย</th><th></th></tr>${rows}<tr style="font-weight:700;background:#eee"><td>รวม</td><td style="text-align:right">${fmt(st)}</td><td style="text-align:right">${km1(tot)}</td><td></td><td></td><td></td></tr></table>${trvStatusBlock(days)}
   <p style="font-size:11px;color:#555">คำนวณเป็นเส้นตรง: ${routeTxt()} · หน้าถัดไปเป็นรายละเอียดรายวัน วันละ 1 แผ่น</p></section>`;
 }
 function trvTeamPage(mon,list){
@@ -760,7 +768,7 @@ function trvTeamPage(mon,list){
   const T=Object.values(U),tm=T.reduce((a,o)=>a+o.m,0),ts=T.reduce((a,o)=>a+o.s,0);
   return `<section class="pg"><h1>ภาพรวมการเดินทางทั้งทีม · Go Wholesale ST.14</h1><div>${new Date(mon+'-15T12:00:00').toLocaleDateString('th-TH',{month:'long',year:'numeric'})}</div>
   <div class="k"><div><b>${km1(tm)} กม.</b>ระยะทางรวมทีม</div><div><b>${fmt(ts)}</b>ร้านที่ Check-in</div><div><b>${T.length}</b>SF ที่ออกเยี่ยม</div></div>
-  <table><tr><th>SF</th><th>วันที่ออกเยี่ยม</th><th>ร้าน</th><th>กม.รวม</th><th>กม./วัน</th></tr>${Object.entries(U).sort((a,b)=>b[1].m-a[1].m).map(([k,o])=>`<tr><td>${uName(k)}</td><td>${o.d}</td><td>${o.s}</td><td>${km1(o.m)}</td><td>${km1(o.m/o.d)}</td></tr>`).join('')}<tr style="font-weight:700;background:#eee"><td>รวม</td><td></td><td>${ts}</td><td>${km1(tm)}</td><td></td></tr></table></section>`;
+  <table><tr><th>SF</th><th>วันที่ออกเยี่ยม</th><th>ร้าน</th><th>กม.รวม</th><th>กม./วัน</th></tr>${Object.entries(U).sort((a,b)=>b[1].m-a[1].m).map(([k,o])=>`<tr><td>${uName(k)}</td><td>${o.d}</td><td>${o.s}</td><td>${km1(o.m)}</td><td>${km1(o.m/o.d)}</td></tr>`).join('')}<tr style="font-weight:700;background:#eee"><td>รวม</td><td></td><td>${ts}</td><td>${km1(tm)}</td><td></td></tr></table>${trvStatusBlock(list)}</section>`;
 }
 function printTravelDoc(user,mode,val,d){
   const day=mode==='day';let html='';
