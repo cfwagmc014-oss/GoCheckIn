@@ -738,20 +738,25 @@ const TH_WD=['อา','จ','อ','พ','พฤ','ศ','ส'];
 const wdOf=ds=>TH_WD[new Date(ds+'T12:00:00').getDay()];
 const dmy=ds=>ds.slice(8)+'/'+ds.slice(5,7)+'/'+ds.slice(0,4);
 const uName=u=>u==='Admin'?'Admin':sfShort(u);
+function trvTimeBlock(g){
+  const A=g.stops,t=x=>new Date(x.ts).getTime(),span=Math.round((t(A[A.length-1])-t(A[0]))/60000),gaps=A.slice(1).map((x,i)=>(t(x)-t(A[i]))/60000).filter(m=>m>=0),avg=gaps.length?Math.round(gaps.reduce((a,b)=>a+b,0)/gaps.length):0,mx=gaps.length?Math.round(Math.max(...gaps)):0;
+  const hm=m=>m>=60?`${Math.floor(m/60)} ชม. ${m%60} น.`:`${m} นาที`;
+  return `<h2 style="font-size:14px;margin:10px 0 3px">สรุปเวลา Check-in</h2><table class="cmp"><tr><th>Check-in แรก</th><th>Check-in สุดท้าย</th><th>ระยะเวลารวม</th><th>เฉลี่ยระหว่างร้าน</th><th>ช่วงห่างสุด</th></tr><tr style="text-align:center"><td>${hhmm(A[0].ts)}</td><td>${hhmm(A[A.length-1].ts)}</td><td>${hm(span)}</td><td>${A.length>1?hm(avg):'–'}</td><td>${A.length>1?hm(mx):'–'}</td></tr></table>`;
+}
 function trvDayPage(g){
   const A=g.stops,mins=Math.round((new Date(A[A.length-1].ts)-new Date(A[0].ts))/60000);
   return `<section class="pg"><h1>สรุปการเดินทางเยี่ยมลูกค้า · Go Wholesale ST.14</h1><div>${esc(uName(g.user))} · ${new Date(g.date+'T12:00:00').toLocaleDateString('th-TH',{weekday:'long',day:'numeric',month:'long',year:'numeric'})}</div>
   <div class="k"><div><b>${km1(g.m)} กม.</b>ระยะทางรวม</div><div><b>${A.length}</b>ร้านที่ Check-in</div><div><b>${hhmm(A[0].ts)}–${hhmm(A[A.length-1].ts)}</b>Check-in แรก–สุดท้าย${mins>0?` (${Math.floor(mins/60)} ชม. ${mins%60} น.)`:''}</div></div>
-  <table><tr><th>#</th><th>เวลา</th><th>ร้าน</th><th>ตำบล/อำเภอ</th><th>กม. จากจุดก่อนหน้า</th></tr>${g.hasB?`<tr><td></td><td></td><td>🏬 ออกจากสาขา Go Wholesale ระยอง</td><td></td><td>0.0</td></tr>`:''}${A.map((x,i)=>{const r=stopRow(x,i);return `<tr><td>${r[0]}</td><td>${r[1]}</td><td>${esc(r[2])} ${esc(r[3])}</td><td>${esc(r[4])}</td><td>${r[5].toFixed(1)}</td></tr>`}).join('')}${g.hasB&&g.back>0?`<tr><td></td><td></td><td>🏬 กลับสาขา Go Wholesale ระยอง</td><td></td><td>${km1(g.back)}</td></tr>`:''}</table>
+  <table><tr><th>#</th><th>เวลา</th><th>ร้าน</th><th>ตำบล/อำเภอ</th><th>สถานะลูกค้า</th><th>กม. จากจุดก่อนหน้า</th></tr>${g.hasB?`<tr><td></td><td></td><td>🏬 ออกจากสาขา Go Wholesale ระยอง</td><td></td><td></td><td>0.0</td></tr>`:''}${A.map((x,i)=>{const r=stopRow(x,i),c=S.byId[x.id],st=c&&c.u&&c.u.cust_status?normSt(c.u.cust_status):'';return `<tr><td>${r[0]}</td><td>${r[1]}</td><td>${esc(r[2])} ${esc(r[3])}</td><td>${esc(r[4])}</td><td>${esc(st)||'<span style="color:#999">ยังไม่ระบุ</span>'}</td><td>${r[5].toFixed(1)}</td></tr>`}).join('')}${g.hasB&&g.back>0?`<tr><td></td><td></td><td>🏬 กลับสาขา Go Wholesale ระยอง</td><td></td><td></td><td>${km1(g.back)}</td></tr>`:''}</table>${trvTimeBlock(g)}${trvStatusBlock([g],'ในวันนี้')}
   <p style="font-size:11px;color:#555">คำนวณเป็นเส้นตรง: ${routeTxt()}</p></section>`;
 }
-function trvStatusBlock(list){
+function trvStatusBlock(list,per){
   const ids=[...new Set(list.flatMap(g=>g.stops.map(x=>x.id)))],m={};let none=0;
   ids.forEach(id=>{const c=S.byId[id],k=c&&c.u&&c.u.cust_status?normSt(c.u.cust_status):'';if(k)m[k]=(m[k]||0)+1;else none++});
   const known=new Set(CUST_STATUS),extra=Object.keys(m).filter(k=>!known.has(k)),mx=Math.max(1,...Object.values(m),none);
   const cols=['#0168B5','#6c4bd1','#d98200'],row=(k,n,c)=>`<tr><td>${esc(k)}</td><td style="width:45%"><div style="background:${c};height:7px;width:${Math.max(n?2:0,n/mx*100)}%"></div></td><td style="text-align:right;width:40px"><b>${n}</b></td></tr>`;
   const grp=ST_GROUPS.concat(extra.length?[['➖ ค่าอื่น',extra]]:[]);
-  return `<h2 style="font-size:14px;margin:10px 0 3px">สถานะลูกค้าปัจจุบัน — ร้านที่ Check-in ในเดือนนี้ (${ids.length} ร้าน)</h2><table class="cmp">${grp.map(([t,l],i)=>`<tr><th colspan="3" style="text-align:left">${esc(t)}</th></tr>`+l.map(k=>row(k,m[k]||0,cols[i]||'#8a93a6')).join('')).join('')}${none?`<tr><th colspan="3" style="text-align:left">➖ ยังไม่ได้ระบุสถานะ</th></tr>${row('ยังไม่ระบุสถานะ',none,'#8a93a6')}`:''}</table>`;
+  return `<h2 style="font-size:14px;margin:10px 0 3px">สถานะลูกค้าปัจจุบัน — ร้านที่ Check-in ${per||'ในเดือนนี้'} (${ids.length} ร้าน)</h2><table class="cmp">${grp.map(([t,l],i)=>`<tr><th colspan="3" style="text-align:left">${esc(t)}</th></tr>`+l.map(k=>row(k,m[k]||0,cols[i]||'#8a93a6')).join('')).join('')}${none?`<tr><th colspan="3" style="text-align:left">➖ ยังไม่ได้ระบุสถานะ</th></tr>${row('ยังไม่ระบุสถานะ',none,'#8a93a6')}`:''}</table>`;
 }
 function trvMonthPage(user,mon,days){
   const [y,m]=mon.split('-').map(Number),nd=new Date(y,m,0).getDate(),by={};days.forEach(x=>by[x.date]=x);
