@@ -1,0 +1,17 @@
+{
+  "name": "ST14 - Customer Checklist",
+  "short_name": "ST14 Checklist",
+  "description": "ติดตามลูกค้า B2B Go Wholesale ระยอง ST.14",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#C0272D",
+  "theme_color": "#C0272D",
+  "lang": "th",
+  "icons": [
+    {"src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+    {"src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+    {"src": "icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ]
+}
