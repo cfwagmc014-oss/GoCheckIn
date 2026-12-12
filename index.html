@@ -12,6 +12,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="ST14 Checklist">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
 :root{--red:#C0272D;--blue:#0168B5;--bg:#f3f4f7;--card:#fff;--ink:#1d2433;--mut:#6b7385;--line:#e3e6ee;--ok:#1e8e4e;--warn:#d98200;--r:14px}
@@ -353,23 +354,40 @@ const checked=c=>!!(c.u&&c.u.visits>0);
 const due=c=>{const n=c.u?.next_follow;return !!n&&n<=todayStr()};
 const incomplete=c=>!V(c,'phone')||!shopPin(c);
 
-async function loadData(force){
-  const key='gw_cache_'+(S.role==='admin'?'ALL':S.user.sf);
-  showLoading('กำลังโหลดรายชื่อลูกค้า…');
-  let cols,rows=[],upd={};
-  try{
-    const sf=S.role==='admin'?'ALL':S.user.sf; let off=0,total=1;
-    while(off<total){const j=await api('list',{sf,offset:off,limit:4000});cols=j.cols;total=j.total;rows=rows.concat(j.rows);Object.assign(upd,j.upd);off+=4000;showLoading(`กำลังโหลด ${rows.length}/${total}`)}
-    if(S.role!=='admin')lsSet(key,{cols,rows,upd});
-  }catch(e){
-    const c=lsGet(key,null); if(!c){hideLoading();toast('โหลดไม่สำเร็จ: '+e.message,5000);throw e}
-    ({cols,rows,upd}=c); toast('ออฟไลน์ — ใช้ข้อมูลที่เก็บไว้ล่าสุด',4000);
-  }
+/* ---- แคชข้อมูลลูกค้าใน IndexedDB (เปิดแอปเร็วขึ้น: แสดงของเดิมทันที แล้วอัปเดตเบื้องหลัง) ---- */
+const idb={db:null,open(){return this.db||(this.db=new Promise((res,rej)=>{const q=indexedDB.open('gw_st14',1);q.onupgradeneeded=()=>q.result.createObjectStore('kv');q.onsuccess=()=>res(q.result);q.onerror=()=>rej(q.error)}))},
+  async get(k){try{const d=await this.open();return await new Promise((res,rej)=>{const r=d.transaction('kv').objectStore('kv').get(k);r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)})}catch(e){return null}},
+  async set(k,v){try{const d=await this.open();await new Promise((res,rej)=>{const t=d.transaction('kv','readwrite');t.objectStore('kv').put(v,k);t.oncomplete=res;t.onerror=()=>rej(t.error)})}catch(e){}},
+  async clear(){try{const d=await this.open();await new Promise(res=>{const t=d.transaction('kv','readwrite');t.objectStore('kv').clear();t.oncomplete=res;t.onerror=res})}catch(e){}}};
+const dataSig=(rows,upd)=>rows.length+'|'+Object.keys(upd).length+'|'+JSON.stringify(upd).length;
+async function fetchList(sf){
+  const LIM=4000,j0=await api('list',{sf,offset:0,limit:LIM});let rows=j0.rows,upd={...j0.upd};const cols=j0.cols,total=j0.total;
+  if(total>LIM){const offs=[];for(let o=LIM;o<total;o+=LIM)offs.push(o);if($('#loading'))showLoading(`กำลังโหลด ${fmt(rows.length)}/${fmt(total)}`);
+    const parts=await Promise.all(offs.map(o=>api('list',{sf,offset:o,limit:LIM})));parts.forEach(j=>{rows=rows.concat(j.rows);Object.assign(upd,j.upd)})}
+  return{cols,rows,upd};
+}
+function buildData({cols,rows,upd}){
   S.all=rows.map(r=>mk(cols,r,upd[r[cols.indexOf('id')]]));
   S.byId={};S.all.forEach(c=>S.byId[c.id]=c);
-  // เอา queue ที่ยังไม่ส่งมาแปะทับ (optimistic)
-  S.queue.forEach(q=>applyLocal(q.rec));
-  hideLoading(); buildFilters(); applyFilters(); renderDash(); renderExport();
+  S.queue.forEach(q=>applyLocal(q.rec));   // เอา queue ที่ยังไม่ส่งมาแปะทับ (optimistic)
+  buildFilters();applyFilters();renderDash();renderExport();
+}
+// fast=true: ถ้ามีแคช แสดงทันทีแล้วอัปเดตเบื้องหลัง (ใช้ตอนเปิดแอป) · ปกติ: รอข้อมูลสดเสมอ
+async function loadData(force,fast){
+  const sf=S.role==='admin'?'ALL':S.user.sf,key='gw_cache_'+sf;
+  let cached=null;if(fast){cached=await idb.get(key)||lsGet(key,null)}
+  const fresh=async()=>{const d=await fetchList(sf);idb.set(key,d);try{localStorage.removeItem(key)}catch(e){}return d};
+  if(cached){
+    buildData(cached);hideLoading();const sig=dataSig(cached.rows,cached.upd);
+    fresh().then(d=>{if(dataSig(d.rows,d.upd)!==sig){buildData(d)}}).catch(()=>toast('ออฟไลน์ — ใช้ข้อมูลที่เก็บไว้ล่าสุด',4000)).finally(hideLoading);
+    return;
+  }
+  showLoading('กำลังโหลดรายชื่อลูกค้า…');
+  let d;
+  try{d=await fresh()}catch(e){
+    const c=await idb.get(key)||lsGet(key,null);if(!c){hideLoading();toast('โหลดไม่สำเร็จ: '+e.message,5000);throw e}
+    d=c;toast('ออฟไลน์ — ใช้ข้อมูลที่เก็บไว้ล่าสุด',4000)}
+  hideLoading();buildData(d);
 }
 function applyLocal(rec){const c=S.byId[rec.id];if(!c)return;const u=c.u||{visits:0,lastVisit:'',lastRes:''};const n={...u,...rec};if(n.cust_status)n.cust_status=normSt(n.cust_status);
   n.visits=(u.visits||0)+(rec.type!=='EDIT'?1:0);n.lastVisit=rec.type!=='EDIT'?rec.ts:u.lastVisit;n.lastRes=rec.type!=='EDIT'?rec.visit_result:u.lastRes;c.u=n}
@@ -400,15 +418,15 @@ async function login(sf,silent){
     if(S.role==='admin'&&!isAdminSel(sf))S.role='team'; // เลือกเป็น SF = เห็นเฉพาะพอร์ตนั้น
     lsSet('gw_user',{sf,pin:S.pin});
     show('vMain'); posStart(); $('#hdUser').textContent=S.user.name+' ⎋'; $('#hdTitle').textContent=DEMO?'ST14 - Customer Checklist (ทดลอง)':'ST14 - Customer Checklist';
-    $('#navMg').classList.toggle('hide',S.user.sf!=='ALL'); await loadData(); flushQueue(); if(S.user.sf==='ALL')syncRecent(); if(S.user.sf!=='ALL')document.querySelector('nav.bottom button[data-tab=Plan]').click();
+    $('#navMg').classList.toggle('hide',S.user.sf!=='ALL'); await loadData(false,true); flushQueue(); if(S.user.sf==='ALL')syncRecent(); if(S.user.sf!=='ALL')document.querySelector('nav.bottom button[data-tab=Plan]').click();
   }catch(e){
     if(silent&&String(e.message).match(/fetch|network|Failed/i)){ // ออฟไลน์ + เคยล็อกอิน
-      if(isAdminSel(sf)){S.role='admin';S.user={sf:'ALL',name:adminName(sf)}}else{S.role='team';S.user={sf,name:sfShort(sf)}}show('vMain');posStart();$('#hdUser').textContent=S.user.name+' ⎋';await loadData();return}
+      if(isAdminSel(sf)){S.role='admin';S.user={sf:'ALL',name:adminName(sf)}}else{S.role='team';S.user={sf,name:sfShort(sf)}}show('vMain');posStart();$('#hdUser').textContent=S.user.name+' ⎋';await loadData(false,true);return}
     show('vLogin');$('#lgMsg').textContent=e.message;
   }
 }
 function show(v){['vLogin','vMain'].forEach(x=>$('#'+x).classList.toggle('hide',x!==v));$('#demoBar').classList.toggle('hide',!DEMO)}
-$('#hdUser').onclick=()=>{if(confirm('ออกจากระบบ?')){try{localStorage.removeItem('gw_user')}catch(e){}location.reload()}};
+$('#hdUser').onclick=()=>{if(confirm('ออกจากระบบ?')){try{localStorage.removeItem('gw_user')}catch(e){}idb.clear().finally(()=>location.reload())}};
 $('#hdRefresh').onclick=async()=>{await flushQueue();await loadData();toast('อัปเดตข้อมูลแล้ว')};
 
 /* ============ FILTERS & LIST ============ */
