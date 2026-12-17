@@ -354,6 +354,7 @@ const checked=c=>!!(c.u&&c.u.visits>0);
 const due=c=>{const n=c.u?.next_follow;return !!n&&n<=todayStr()};
 const incomplete=c=>!V(c,'phone')||!shopPin(c);
 
+const isSfUser=u=>/^Salesforce/.test(String(u||''));   // ผู้ใช้ที่ไม่ใช่ SF (SGM / ASGM-SC / SM-SC / Admin) = ร่วมเยี่ยมกับเซล ไม่นับในสถิติ/ระยะทางของ SF
 /* ---- แคชข้อมูลลูกค้าใน IndexedDB (เปิดแอปเร็วขึ้น: แสดงของเดิมทันที แล้วอัปเดตเบื้องหลัง) ---- */
 const idb={db:null,open(){return this.db||(this.db=new Promise((res,rej)=>{const q=indexedDB.open('gw_st14',1);q.onupgradeneeded=()=>q.result.createObjectStore('kv');q.onsuccess=()=>res(q.result);q.onerror=()=>rej(q.error)}))},
   async get(k){try{const d=await this.open();return await new Promise((res,rej)=>{const r=d.transaction('kv').objectStore('kv').get(k);r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)})}catch(e){return null}},
@@ -544,7 +545,7 @@ function openDetail(id){
     </div>`);
   $('#dEdit',bg).onclick=()=>{close();openForm(c,'EDIT')};
   $('#dCi',bg).onclick=()=>{close();openForm(c,'CHECKIN')};
-  api('history',{id}).then(j=>{const h=$('#hist',bg);if(!h)return;h.innerHTML=j.rows.length?j.rows.map(r=>`<div class="hist"><b>${fmtTs(r.ts)}</b> · ${r.type==='EDIT'?'✏️ แก้ไขข้อมูล':(r.type==='CALL'?'📞 โทร':r.type==='LINE'?'💬 LINE':'📍 Check-in')} · ${esc(r.user).replace('Salesforce','SF')}<br>${esc([r.visit_result,r.cust_status,r.note].filter(Boolean).join(' · '))}${r.photo?` · <a href="${esc(r.photo)}" target="_blank" rel="noopener">รูป</a>`:''}</div>`).join(''):'ยังไม่มีประวัติ'}).catch(()=>{const h=$('#hist',bg);if(h)h.textContent='โหลดประวัติไม่ได้ (ออฟไลน์)'});
+  api('history',{id}).then(j=>{const h=$('#hist',bg);if(!h)return;h.innerHTML=j.rows.length?j.rows.map(r=>`<div class="hist"><b>${fmtTs(r.ts)}</b> · ${r.type==='EDIT'?'✏️ แก้ไขข้อมูล':(r.type==='CALL'?'📞 โทร':r.type==='LINE'?'💬 LINE':(isSfUser(r.user)?'📍 Check-in':'👥 ร่วมเยี่ยม'))} · ${esc(r.user).replace('Salesforce','SF')}<br>${esc([r.visit_result,r.cust_status,r.note].filter(Boolean).join(' · '))}${r.photo?` · <a href="${esc(r.photo)}" target="_blank" rel="noopener">รูป</a>`:''}</div>`).join(''):'ยังไม่มีประวัติ'}).catch(()=>{const h=$('#hist',bg);if(h)h.textContent='โหลดประวัติไม่ได้ (ออฟไลน์)'});
 }
 
 function optG(gr,sel){return '<option value="">— เลือก —</option>'+gr.map(([t,l])=>`<optgroup label="${esc(t)}">`+l.map(x=>`<option${x===sel?' selected':''}>${esc(x)}</option>`).join('')+'</optgroup>').join('')}
@@ -587,6 +588,7 @@ function openForm(c,mode){
 </div>
     <div class="ft"><button class="btn grey" id="fCancel" style="flex:1">ยกเลิก</button><button class="btn red" id="fSave" style="flex:2">${isCi?'บันทึก Check-in':'บันทึกข้อมูล'}</button></div>`);
   const $$=s=>$(s,bg);
+  if(isCi&&S.user.sf==='ALL'){const hd=bg.querySelector('.hd');if(hd)hd.insertAdjacentHTML('afterend',`<div style="margin:8px 12px 0;padding:8px 10px;border-radius:10px;background:#eef5ff;color:#0168B5;font-size:13px">👥 <b>Check-in ร่วมเยี่ยมกับเซล</b> — บันทึกในชื่อ ${esc(S.user.name||'ผู้จัดการ')} · ไม่นับเป็นระยะทาง/ยอด Check-in ของ ${c.sf?esc(sfShort(c.sf)):'เซล'}</div>`)}
   const pinTxt=()=>{const p=newPin||pin;$$('#pinTxt').textContent=(p&&p.lat!=='')?`${(+p.lat).toFixed(6)}, ${(+p.lng).toFixed(6)}${newPin?(newPin.manual?' (ปรับเอง)':(newPin.acc?` (GPS ±${Math.round(newPin.acc)} ม.)`:' (ใหม่)')):''}`:'ยังไม่ปักหมุด'};pinTxt();
   const nb=()=>{const s=$$('#f_cust_status').value;$$('#nbWrap').classList.toggle('hide',!/ยังไม่ซื้อ|ซื้อบ้าง|ซื้อกินซื้อใช้|ปิด|เลิก|ย้าย/.test(s))};nb();$$('#f_cust_status').onchange=nb;
   let stopPin=null;
@@ -626,11 +628,12 @@ function openForm(c,mode){
     const ch=isCi?v('channel'):'EDIT';
     if(isCi&&!v('visit_result')){toast('กรุณาเลือกผลการติดตาม');return}
     stopGps&&stopGps();stopPin&&stopPin();
-    const rec={ts:nowIso(),type:ch,id:c.id,user:S.user.sf==='ALL'?'Admin':S.user.sf,channel:ch,device:dev,visit_result:isCi?v('visit_result'):'',
+    const rec={ts:nowIso(),type:ch,id:c.id,user:S.user.sf==='ALL'?(S.user.name||'Admin'):S.user.sf,channel:ch,device:dev,visit_result:isCi?v('visit_result'):'',
       cust_status:v('cust_status'),not_buy_reason:$$('#nbWrap').classList.contains('hide')?'':v('not_buy_reason'),competitor:v('competitor'),
       interest:[...bg.querySelectorAll('.int:checked')].map(x=>x.value).join(','),
       contact:v('contact'),phone:fixPhone(v('phone')),line:v('line'),biz:v('biz'),house:v('house'),road:v('road'),subd:v('subd'),dist:v('dist'),prov:v('prov'),post:v('post'),
       note:v('note'),next_follow:v('next_follow'),photo:u.photo||''};
+    if(isCi&&S.user.sf==='ALL'&&!/^👥/.test(rec.note))rec.note=('👥 ร่วมเยี่ยมกับ '+(c.sf?sfShort(c.sf):'เซล')+(rec.note?' · '+rec.note:''));
     {const cats=[1,2,3,4,5].map(i=>v('bp_c'+i).replace(/,/g,''));const sc=cats.reduce((a,x)=>a+(numC(x)||0),0);const bt=v('bp_total').replace(/,/g,'');
       rec.bp_total=bt||(sc?String(sc):'');cats.forEach((x,i)=>rec['bp_c'+(i+1)]=x);rec.bp_freq=v('bp_freq');rec.bp_pay=v('bp_pay')}
     const p=newPin||pin; rec.shop_lat=(p&&p.lat!=='')?p.lat:'';rec.shop_lng=(p&&p.lat!=='')?p.lng:'';
@@ -683,8 +686,8 @@ function dsRange(P){if(P.mode==='month'){const m=P.v||todayStr().slice(0,7),[y,m
   const d=P.v||todayStr();return{from:d,to:d,label:`วันที่ ${+d.slice(8)} ${TH_MON[+d.slice(5,7)-1]} ${+d.slice(0,4)+543}`}}
 async function dsFetch(R,key){
   try{const j=await api('log',{sf:S.user.sf,from:R.from}),ix={};j.cols.forEach((c,i)=>ix[c]=i);
-    const f=r=>({ts:String(r.ts),type:r.type,id:String(r.id),vr:r.visit_result,cs:r.cust_status,nb:r.not_buy_reason});
-    const rows=j.rows.map(r=>f({ts:r[ix.ts],type:r[ix.type],id:r[ix.id],visit_result:r[ix.visit_result],cust_status:r[ix.cust_status],not_buy_reason:r[ix.not_buy_reason]})).concat(S.queue.map(q=>f(q.rec)));
+    const f=r=>({ts:String(r.ts),type:r.type,id:String(r.id),us:r.user,vr:r.visit_result,cs:r.cust_status,nb:r.not_buy_reason});
+    const rows=j.rows.map(r=>f({ts:r[ix.ts],type:r[ix.type],id:r[ix.id],user:r[ix.user],visit_result:r[ix.visit_result],cust_status:r[ix.cust_status],not_buy_reason:r[ix.not_buy_reason]})).concat(S.queue.map(q=>f(q.rec)));
     S.dsRec={key,t:Date.now(),rows}}
   catch(e){S.dsRec={key,t:Date.now(),rows:[],err:e.message}}
   finally{S.dsLoading=false;renderDash()}}
@@ -693,7 +696,7 @@ function dsPeriod(){const R=dsRange(S.dsP),key=R.from+'|'+S.user.sf+'|'+S.queue.
   if(!c||c.key!==key||Date.now()-c.t>60000){if(!S.dsLoading){S.dsLoading=true;dsFetch(R,key)}if(!c||c.key!==key)return null}
   const by={};c.rows.filter(r=>{const d=r.ts.slice(0,10);return d>=R.from&&d<=R.to}).sort((a,b)=>a.ts<b.ts?-1:1).forEach(r=>{
     const o=by[r.id]||(by[r.id]={visits:0,lastVisit:'',lastRes:'',cust_status:undefined,not_buy_reason:undefined});
-    if(r.type==='CHECKIN'){o.visits++;o.lastVisit=r.ts;o.lastRes=r.vr||''}
+    if(r.type==='CHECKIN'&&isSfUser(r.us)){o.visits++;o.lastVisit=r.ts;o.lastRes=r.vr||''}
     if(r.cs)o.cust_status=normSt(r.cs);if(r.nb)o.not_buy_reason=r.nb});
   const E={visits:0,lastVisit:'',lastRes:'',cust_status:undefined,not_buy_reason:undefined};
   return{label:R.label,err:c.err,A:S.all.map(x=>({...x,u:{...(x.u||{}),...(by[x.id]||E)}}))}}
@@ -746,8 +749,8 @@ async function getTravel(force){
   const qn=S.queue.length,bk=JSON.stringify(branchPt()),ver=S.recVer||0,qSnap=S.queue.map(q=>q.rec);if(!force&&S.travel&&S.travel.q===qn&&S.travel.b===bk&&Date.now()-S.travel.t<60000)return S.travel.d;
   const j=await api('log',{sf:S.user.sf,from:addDays(todayStr(),-92)}),ix={};j.cols.forEach((c,i)=>ix[c]=i);
   S.closes={};try{const cj=await api('closeList',{sf:S.user.sf,from:addDays(todayStr(),-92),to:todayStr()});S.closeRej={};S.closeReq={};cj.rows.forEach(r=>{if(r.status==='CLOSED'||r.status==='APPROVED')S.closes[r.sf+'|'+r.date]=r;else if(r.status==='REQUEST')S.closeReq[r.sf+'|'+r.date]=r;else if(r.status==='OPEN'&&r.note)S.closeRej[r.sf+'|'+r.date]=r.note})}catch(e){}
-  const rows=j.rows.filter(r=>r[ix.type]==='CHECKIN').map(r=>({ts:String(r[ix.ts]),id:r[ix.id],user:r[ix.user],lat:+r[ix.ci_lat],lng:+r[ix.ci_lng]}))
-    .concat(qSnap.filter(r=>r.type==='CHECKIN'&&r.ci_lat).map(r=>({ts:String(r.ts),id:r.id,user:r.user,lat:+r.ci_lat,lng:+r.ci_lng}))).filter((x,i,a)=>a.findIndex(y=>y.ts===x.ts&&y.id===x.id)===i).filter(x=>x.lat&&x.lng&&isFinite(x.lat)&&isFinite(x.lng)).sort((a,b)=>a.ts<b.ts?-1:1);
+  const rows=j.rows.filter(r=>r[ix.type]==='CHECKIN'&&isSfUser(r[ix.user])).map(r=>({ts:String(r[ix.ts]),id:r[ix.id],user:r[ix.user],lat:+r[ix.ci_lat],lng:+r[ix.ci_lng]}))
+    .concat(qSnap.filter(r=>r.type==='CHECKIN'&&r.ci_lat&&isSfUser(r.user)).map(r=>({ts:String(r.ts),id:r.id,user:r.user,lat:+r.ci_lat,lng:+r.ci_lng}))).filter((x,i,a)=>a.findIndex(y=>y.ts===x.ts&&y.id===x.id)===i).filter(x=>x.lat&&x.lng&&isFinite(x.lat)&&isFinite(x.lng)).sort((a,b)=>a.ts<b.ts?-1:1);
   const G={};rows.forEach(r=>{const k=r.user+'|'+r.ts.slice(0,10);(G[k]=G[k]||{user:r.user,date:r.ts.slice(0,10),stops:[],m:0}).stops.push(r)});
   const B=branchPt(),d=Object.values(G);d.forEach(g=>{g.stops.forEach((x,i)=>{x.leg=i?hav(g.stops[i-1].lat,g.stops[i-1].lng,x.lat,x.lng):(B?hav(B.lat,B.lng,x.lat,x.lng):0);g.m+=x.leg});const L=g.stops[g.stops.length-1];g.close=S.closes[g.user+'|'+g.date]||null;g.back=B&&g.close&&g.close.mode==='BRANCH'?hav(L.lat,L.lng,B.lat,B.lng):0;g.m+=g.back;g.hasB=!!B});
   d.sort((a,b)=>a.date<b.date?1:-1);if(qn===S.queue.length&&ver===(S.recVer||0))S.travel={t:Date.now(),q:qn,b:bk,d};return d;
@@ -1188,7 +1191,7 @@ async function fillAdminAppr(silent,useCache){
 const REPEAT_DAYS=45;
 async function getVisitHist(){const k=S.queue.length+'|'+(S.recVer||0);if(S.vh&&S.vh.k===k&&Date.now()-S.vh.t<60000)return S.vh.m;
   const j=await api('log',{sf:S.user.sf,from:addDays(todayStr(),-100)}),ix={};j.cols.forEach((c,i)=>ix[c]=i);const m={},add=(id,t)=>{(m[String(id)]=m[String(id)]||new Set()).add(String(t).slice(0,10))};
-  j.rows.forEach(r=>{if(r[ix.type]==='CHECKIN')add(r[ix.id],r[ix.ts])});S.queue.forEach(q=>{if(q.rec.type==='CHECKIN')add(q.rec.id,q.rec.ts)});S.vh={k,t:Date.now(),m};return m}
+  j.rows.forEach(r=>{if(r[ix.type]==='CHECKIN'&&isSfUser(r[ix.user]))add(r[ix.id],r[ix.ts])});S.queue.forEach(q=>{if(q.rec.type==='CHECKIN'&&isSfUser(q.rec.user))add(q.rec.id,q.rec.ts)});S.vh={k,t:Date.now(),m};return m}
 async function fillAdminApprInner(box,d,op,silent){
   let j;try{const td=todayStr(),lo=d<addDays(td,-35)?d:addDays(td,-35),hi=addDays(td,2)>d?addDays(td,2):d,pc=S.planCache;
     if(S.apCacheOk&&pc&&pc.lo<=lo&&pc.hi>=hi&&Date.now()-pc.t<60000)j=pc.j;else{j=await api('planList',{sf:'ALL',from:lo,to:hi});S.planCache={lo,hi,t:Date.now(),j}}}catch(e){if(!silent)box.innerHTML='<div class="box mut">โหลดแผนไม่ได้: '+esc(e.message)+'</div>';return}
