@@ -863,8 +863,9 @@ function renderExport(){
     <div class="field"><button class="btn" id="xAllX">📗 Excel — ทั้งหมดที่โหลด (${fmt(S.all.length)} ราย)</button></div>
     <div class="field"><button class="btn ghost" id="xFiltC">📄 CSV — ตามตัวกรองปัจจุบัน</button></div>
     <div class="field"><button class="btn ghost" id="xLog">🧾 Log ประวัติ Check-in / แก้ไข ทั้งหมด (Excel)</button></div>
+    ${S.user.sf==='ALL'?`<div class="box" style="margin-top:10px"><h3>👥 รายงาน Check-in ร่วมเยี่ยมของผู้จัดการ</h3><p class="mut" style="margin-top:0">SGM / ASGM-SC / SM-SC ที่ไปร้านพร้อมเซล พร้อมเทียบว่าเซลเช็คอินร้านเดียวกันวันนั้นหรือไม่</p><div class="two"><div class="field"><label>ตั้งแต่</label><input type="date" id="jFrom" value="${todayStr().slice(0,8)}01"></div><div class="field"><label>ถึง</label><input type="date" id="jTo" value="${todayStr()}"></div></div><div class="field"><button class="btn red" id="xJoint">📄 PDF — ร่วมเยี่ยม</button></div></div>`:''}
     ${DEMO?'':'<p class="mut">ข้อมูลทั้งหมดอยู่ใน Google Sheets (ชีต Records) — เปิดดู/ดาวน์โหลดจาก Sheets ได้โดยตรงเช่นกัน</p>'}</div>`;
-  $('#xFiltX').onclick=()=>exportXlsx(S.view,'ตามตัวกรอง');$('#xAllX').onclick=()=>exportXlsx(S.all,'ทั้งหมด');$('#xFiltC').onclick=()=>exportCsv(S.view);$('#xLog').onclick=exportLog;
+  $('#xFiltX').onclick=()=>exportXlsx(S.view,'ตามตัวกรอง');$('#xAllX').onclick=()=>exportXlsx(S.all,'ทั้งหมด');$('#xFiltC').onclick=()=>exportCsv(S.view);$('#xLog').onclick=exportLog;const xj=$('#xJoint');if(xj)xj.onclick=()=>exportJoint($('#jFrom').value,$('#jTo').value);
 }
 const stamp=()=>todayStr().replace(/-/g,'');
 const fname=(t,ext)=>`GW_Followup_${S.user.sf==='ALL'?'ALL':sfShort(S.user.sf)}_${t}_${stamp()}.${ext}`;
@@ -887,6 +888,33 @@ async function exportLog(){
   try{await loadXlsx();showLoading('กำลังดึง log…');const j=await api('log',{sf:S.user.sf});hideLoading();
     if(!j.rows.length)return toast('ยังไม่มี log');
     const ws=XLSX.utils.aoa_to_sheet([j.cols,...j.rows]);const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Log');XLSX.writeFile(wb,fname('Log','xlsx'))
+  }catch(e){hideLoading();toast(e.message,5000)}
+}
+async function exportJoint(from,to){
+  if(!from||!to||from>to)return toast('เลือกช่วงวันที่ให้ถูกต้อง');
+  try{showLoading('กำลังดึงข้อมูลร่วมเยี่ยม…');const j=await api('log',{sf:S.user.sf,from}),ix={};j.cols.forEach((c,i)=>ix[c]=i);hideLoading();
+    const g=(r,k)=>ix[k]==null?'':(r[ix[k]]??''),day=r=>String(g(r,'ts')).slice(0,10);
+    const all=j.rows.filter(r=>g(r,'type')==='CHECKIN'&&day(r)>=from&&day(r)<=to);
+    const joint=all.filter(r=>!isSfUser(g(r,'user'))).sort((a,b)=>String(g(a,'ts'))<String(g(b,'ts'))?-1:1);
+    if(!joint.length)return toast('ไม่พบ Check-in ร่วมเยี่ยมในช่วงนี้');
+    const sfCi={};all.filter(r=>isSfUser(g(r,'user'))).forEach(r=>{const k=g(r,'id')+'|'+day(r);(sfCi[k]=sfCi[k]||[]).push(String(g(r,'ts')).slice(11,16)+' '+sfShort(g(r,'user')))});
+    const NO='ไม่พบ Check-in ของเซล';
+    const rows=joint.map(r=>{const c=S.byId[String(g(r,'id'))]||{},k=g(r,'id')+'|'+day(r);
+      return{d:day(r),t:String(g(r,'ts')).slice(11,16),pos:String(g(r,'user')),id:String(g(r,'id')),shop:c.id?title(c):'',sf:c.sf?sfShort(c.sf):'',area:c.id?[V(c,'subd'),V(c,'dist')].filter(Boolean).join(' / '):'',vr:g(r,'visit_result'),cs:g(r,'cust_status'),nb:g(r,'not_buy_reason'),dist:g(r,'ci_dist'),sfci:sfCi[k]?sfCi[k].join(', '):NO}});
+    const byPos={},bySf={};rows.forEach(r=>{const a=byPos[r.pos]||(byPos[r.pos]={n:0,shops:new Set(),days:new Set(),w:0});a.n++;a.shops.add(r.id);a.days.add(r.d);if(r.sfci!==NO)a.w++;
+      const b=bySf[r.sf||'-']||(bySf[r.sf||'-']={n:0,shops:new Set()});b.n++;b.shops.add(r.id)});
+    const dm=x=>x.slice(8)+'/'+x.slice(5,7)+'/'+x.slice(0,4),tot=rows.length,shopsAll=new Set(rows.map(r=>r.id)).size,withSf=rows.filter(r=>r.sfci!==NO).length;
+    const html=`<section class="pg"><h1>รายงาน Check-in ร่วมเยี่ยมของผู้จัดการ · Go Wholesale ST.14</h1><div>${dm(from)} – ${dm(to)}</div>
+      <div class="k"><div><b>${tot}</b>ครั้งที่ร่วมเยี่ยม</div><div><b>${shopsAll}</b>ร้าน (ไม่ซ้ำ)</div><div><b>${withSf}</b>เซลเช็คอินร้านเดียวกันวันนั้น</div><div><b>${tot-withSf}</b>ไม่พบ Check-in ของเซล</div></div>
+      <table class="cmp"><tr><th>ตำแหน่ง</th><th>ครั้ง</th><th>ร้าน (ไม่ซ้ำ)</th><th>วัน</th><th>เซลเช็คอินด้วย</th></tr>${Object.entries(byPos).map(([k,a])=>`<tr><td>${esc(k)}</td><td>${a.n}</td><td>${a.shops.size}</td><td>${a.days.size}</td><td>${a.w}</td></tr>`).join('')}</table>
+      <table class="cmp" style="margin-top:8px"><tr><th>SF เจ้าของพอร์ต</th><th>ครั้งที่มีผู้จัดการร่วมเยี่ยม</th><th>ร้าน (ไม่ซ้ำ)</th></tr>${Object.entries(bySf).sort().map(([k,b])=>`<tr><td>${esc(k)}</td><td>${b.n}</td><td>${b.shops.size}</td></tr>`).join('')}</table>
+      <h2 style="font-size:14px;margin:12px 0 3px">รายละเอียดทีละครั้ง</h2>
+      <table class="cmp"><tr><th>วันที่</th><th>เวลา</th><th>ตำแหน่ง</th><th>ร้าน</th><th>SF</th><th>ตำบล/อำเภอ</th><th>ผลการติดตาม</th><th>สถานะลูกค้า</th><th>ห่างหมุด (ม.)</th><th>เซลเช็คอินร้านนี้วันเดียวกัน</th></tr>
+      ${rows.map(r=>`<tr${r.sfci===NO?' style="background:#fff4e5"':''}><td>${dm(r.d).slice(0,5)}</td><td>${r.t}</td><td>${esc(r.pos)}</td><td>${esc(r.id)} ${esc(r.shop)}</td><td>${esc(r.sf)}</td><td>${esc(r.area)}</td><td>${esc(r.vr)}</td><td>${esc(r.cs)}</td><td style="text-align:right">${esc(r.dist)}</td><td>${esc(r.sfci)}</td></tr>`).join('')}</table>
+      <p style="font-size:11px;color:#555">แถวสีส้ม = ไม่พบ Check-in ของเซลที่ร้านเดียวกันในวันนั้น</p></section>`;
+    let el=$('#printView');if(!el){el=document.createElement('div');el.id='printView';document.body.appendChild(el)}
+    el.innerHTML=html;const st=document.createElement('style');st.textContent='@page{size:A4 landscape;margin:10mm}';document.head.appendChild(st);
+    const done=()=>{st.remove();removeEventListener('afterprint',done)};addEventListener('afterprint',done);setTimeout(()=>window.print(),50);
   }catch(e){hideLoading();toast(e.message,5000)}
 }
 const _apply=applyFilters;applyFilters=function(){_apply();if(S.tab==='Plan')renderPlan();const n=$('#xN');if(n)n.textContent=fmt(S.view.length)};
