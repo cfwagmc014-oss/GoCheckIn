@@ -299,6 +299,23 @@ async function openShopMap(list,hm){
   if(g.length)m.fitBounds(g,{padding:[20,20]});else toast('ยังไม่มีหมุดร้านในกลุ่มนี้');
   $('#shNo',bg).onclick=close;setTimeout(()=>m.invalidateSize(),250);
 }
+
+// บันทึกหน้าสรุปผลเป็นรูป PNG (แชร์เข้า LINE ได้บนมือถือ)
+let h2cP=null;
+function loadH2C(){if(window.html2canvas)return Promise.resolve();if(h2cP)return h2cP;
+  const srcs=['https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js','https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js'];
+  h2cP=(async()=>{for(const u of srcs){try{await new Promise((res,rej)=>{const e=document.createElement('script');e.src=u;e.onload=res;e.onerror=rej;document.head.appendChild(e)});if(window.html2canvas)return}catch(e){}}h2cP=null;throw new Error('โหลดตัวบันทึกภาพไม่ได้ (ต้องต่ออินเทอร์เน็ต)')})();return h2cP}
+async function saveDashImg(){
+  const btn=$('#dsImg'),el=$('#pDash');if(!el)return;const t0=btn.textContent;btn.disabled=true;btn.textContent='⏳ กำลังสร้างรูป…';
+  try{await loadH2C();
+    const cv=await html2canvas(el,{scale:Math.min(2,window.devicePixelRatio||2),backgroundColor:'#f3f4f8',useCORS:true,logging:false,
+      ignoreElements:n=>n.id==='dsImg'||n.id==='dsTrv'||n.id==='dsRef'||n.classList?.contains('dshb')});
+    const blob=await new Promise(r=>cv.toBlob(r,'image/png'));if(!blob)throw new Error('สร้างรูปไม่สำเร็จ');
+    const P=S.dsP,nm=`ST14_Dashboard_${S.dsHero||"all"}_${P.mode==="all"?"total":(P.v||todayStr())}_${todayStr()}.png`,f=new File([blob],nm,{type:'image/png'});
+    if(navigator.canShare&&navigator.canShare({files:[f]})&&/Android|iPhone|iPad/i.test(navigator.userAgent)){try{await navigator.share({files:[f],title:'ST14 สรุปผล'});toast('✅ แชร์รูปแล้ว');return}catch(e){if(e.name==='AbortError')return}}
+    dl(blob,nm);toast('✅ บันทึกรูปแล้ว');
+  }catch(e){toast('บันทึกภาพไม่ได้: '+e.message,4500)}finally{btn.disabled=false;btn.textContent=t0}
+}
 const INAPP=/Line\/|FBAN|FBAV|Instagram|MicroMessenger|; wv\)/i.test(navigator.userAgent);
 function resizePhoto(file,max=900,q=.65){return new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>{const im=new Image();im.onload=()=>{const k=Math.min(1,max/Math.max(im.width,im.height));const c=document.createElement('canvas');c.width=im.width*k;c.height=im.height*k;c.getContext('2d').drawImage(im,0,0,c.width,c.height);res(c.toDataURL('image/jpeg',q))};im.onerror=rej;im.src=r.result};r.onerror=rej;r.readAsDataURL(file)})}
 
@@ -722,8 +739,9 @@ function dsPeriod(){const R=dsRange(S.dsP),key=R.from+'|'+S.user.sf+'|'+S.queue.
   const E={visits:0,lastVisit:'',lastRes:'',cust_status:undefined,not_buy_reason:undefined};
   return{label:R.label,err:c.err,A:S.all.map(x=>({...x,u:{...(x.u||{}),...(by[x.id]||E)}}))}}
 function dsBar(){const m=S.dsP.mode,v=S.dsP.v||(m==='month'?todayStr().slice(0,7):todayStr());
-  return `<div class="dc wide dsper"><b>📅 ช่วงเวลา</b><div class="dschips">${[['all','ทั้งหมด'],['month','รายเดือน'],['day','รายวัน']].map(([k,t])=>`<button type="button" data-pm="${k}" class="${m===k?'on':''}">${t}</button>`).join('')}</div>${m==='all'?'':`<div class="dsnav"><button type="button" data-pn="-1">◀</button><input type="${m==='month'?'month':'date'}" id="dsPv" value="${v}"><button type="button" data-pn="1">▶</button></div>`}<button type="button" class="dstrv" id="dsTrv">📄 สรุปเดินทาง PDF</button></div>`}
+  return `<div class="dc wide dsper"><b>📅 ช่วงเวลา</b><div class="dschips">${[['all','ทั้งหมด'],['month','รายเดือน'],['day','รายวัน']].map(([k,t])=>`<button type="button" data-pm="${k}" class="${m===k?'on':''}">${t}</button>`).join('')}</div>${m==='all'?'':`<div class="dsnav"><button type="button" data-pn="-1">◀</button><input type="${m==='month'?'month':'date'}" id="dsPv" value="${v}"><button type="button" data-pn="1">▶</button></div>`}<button type="button" class="dstrv" id="dsTrv">📄 สรุปเดินทาง PDF</button><button type="button" class="dstrv" id="dsImg" style="background:#0168B5;margin-left:6px">📷 บันทึกภาพ</button></div>`}
 function dsBind(){const el=$('#pDash');
+  const ib=$('#dsImg');if(ib)ib.onclick=saveDashImg;
   const tb=$('#dsTrv');if(tb)tb.onclick=()=>{const P=S.dsP,v=P.v||(P.mode==='month'?todayStr().slice(0,7):todayStr());openTravelDlg(S.user.sf==='ALL'?'*':S.user.sf,P.mode==='month'?v+'-01':P.mode==='day'?v:todayStr(),P.mode==='day'?'day':'month')};
   el.querySelectorAll('[data-pm]').forEach(b=>b.onclick=()=>{const m=b.dataset.pm;S.dsP={mode:m,v:m==='month'?todayStr().slice(0,7):m==='day'?todayStr():''};renderDash()});
   el.querySelectorAll('[data-pn]').forEach(b=>b.onclick=()=>{const P=S.dsP,n=+b.dataset.pn,v=P.v||(P.mode==='month'?todayStr().slice(0,7):todayStr());P.v=P.mode==='month'?addMon(v,n):addDays(v,n);renderDash()});
