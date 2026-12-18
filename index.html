@@ -285,6 +285,20 @@ async function openPinPicker(init,title,cb){
   $$('#pkOk').onclick=()=>{if(!cur)return toast('ยังไม่ได้วางหมุด');cb(cur);close()};
   setTimeout(()=>map.invalidateSize(),250);
 }
+
+// แผนที่หมุดร้านทั้งหมดตามตัวกรองในหน้าสรุปผล
+async function openShopMap(list,hm){
+  try{await loadLeaflet()}catch(e){return toast(e.message,4000)}
+  const pts=list.map(c=>({c,p:shopPin(c)})).filter(x=>x.p),ck=pts.filter(x=>checked(x.c)).length;
+  const {bg,close}=openSheet(`<div class="hd"><div class="tt"><b>🗺️ หมุดร้านค้า${hm==='in'?' · ในพอร์ต':hm==='out'?' · นอกพอร์ต':''}</b><div>${fmt(pts.length)} หมุด (จาก ${fmt(list.length)} ราย) · <span style="color:#16a34a">● Check-in แล้ว ${fmt(ck)}</span> · <span style="color:#dc2626">● ยังไม่เยี่ยม ${fmt(pts.length-ck)}</span></div></div><button class="x">✕</button></div>
+    <div class="bd" style="padding:0"><div id="shMap" style="height:68vh;min-height:320px"></div></div><div class="ft"><button class="btn grey" id="shNo" style="flex:1">ปิด</button></div>`);
+  const m=L.map($('#shMap',bg),{preferCanvas:true}).setView(CONFIG.MAP_DEFAULT,12);
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(m);
+  const g=[];pts.forEach(({c,p})=>{const ok=checked(c);L.circleMarker([p.lat,p.lng],{radius:6,weight:1.5,color:'#fff',fillColor:ok?'#16a34a':'#dc2626',fillOpacity:.9}).addTo(m)
+    .bindPopup(`<b>${esc(title(c))}</b><br>${esc(c.id)} · ${c.sf?sfShort(c.sf):'ไม่มี SF'}<br>${ok?'✅ Check-in แล้ว':'⏳ ยังไม่ได้เยี่ยม'}<br><a target="_blank" href="https://www.google.com/maps?q=${p.lat},${p.lng}">เปิดใน Google Maps</a>`);g.push([p.lat,p.lng])});
+  if(g.length)m.fitBounds(g,{padding:[20,20]});else toast('ยังไม่มีหมุดร้านในกลุ่มนี้');
+  $('#shNo',bg).onclick=close;setTimeout(()=>m.invalidateSize(),250);
+}
 const INAPP=/Line\/|FBAN|FBAV|Instagram|MicroMessenger|; wv\)/i.test(navigator.userAgent);
 function resizePhoto(file,max=900,q=.65){return new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>{const im=new Image();im.onload=()=>{const k=Math.min(1,max/Math.max(im.width,im.height));const c=document.createElement('canvas');c.width=im.width*k;c.height=im.height*k;c.getContext('2d').drawImage(im,0,0,c.width,c.height);res(c.toDataURL('image/jpeg',q))};im.onerror=rej;im.src=r.result};r.onerror=rej;r.readAsDataURL(file)})}
 
@@ -717,8 +731,8 @@ function dsBind(){const el=$('#pDash');
 function renderDash(){
   const el=$('#pDash');if(!S.all.length){el.innerHTML='';return}
   let PV=null;if(S.dsP.mode!=='all'){PV=dsPeriod();if(!PV){el.innerHTML=`<div class="dsg">${dsBar()}<div class="dc wide mut">⏳ กำลังโหลดข้อมูลช่วงเวลา…</div></div>`;dsBind();return}}
-  const A=PV?PV.A:S.all,tot=A.length,ck=A.filter(checked).length,td=todayStr();
-  const HM=S.dsHero||'',HA=HM==='in'?A.filter(c=>c.sf):HM==='out'?A.filter(c=>!c.sf):A,htot=HA.length,hck=HA.filter(checked).length,hpc=htot?Math.round(hck*100/htot):0;
+  const HM=S.user.sf==='ALL'?(S.dsHero||''):'',A=(PV?PV.A:S.all).filter(c=>HM==='in'?c.sf:HM==='out'?!c.sf:true),tot=A.length,ck=A.filter(checked).length,td=todayStr();
+  const htot=tot,hck=ck,hpc=tot?Math.round(ck*100/tot):0;
   const today=PV?A.reduce((a,c)=>a+(c.u?.visits||0),0):A.filter(c=>c.u?.lastVisit?.startsWith(td)).length,dueN=PV?new Set(A.filter(checked).map(c=>c.sf)).size:A.filter(due).length;
   const ph=A.filter(c=>V(c,'phone')).length,pn=A.filter(shopPin).length;
   const pc=n=>tot?Math.round(n*100/tot):0,pill=v=>`<span class="dspill ${v>=60?'g':v>=30?'a':'r'}">${v}%</span>`;
@@ -736,7 +750,7 @@ function renderDash(){
     <div class="dc wide dshero"><div class="dshd"><div><small>ภาพรวมพอร์ตลูกค้า${HM==='in'?' · เฉพาะในพอร์ต':HM==='out'?' · เฉพาะนอกพอร์ต':''}</small><div style="font-size:12px;opacity:.8">${PV?`📅 ${PV.label} · `:''}⏱️ อัปเดตอัตโนมัติ · ล่าสุด ${S.dashTs}</div></div><div class="dshb">${S.user.sf==='ALL'?[['','ทั้งหมด'],['in','ในพอร์ต'],['out','นอกพอร์ต']].map(([k,t])=>`<button type="button" data-hm="${k}" class="${HM===k?'on':''}">${t}</button>`).join(''):''}<button class="dsref" id="dsRef">🔄 รีเฟรช</button></div></div>
       <div style="display:flex;align-items:center;gap:16px;flex-wrap:wrap;justify-content:center">${dsDonut([{v:hck,c:'#7dffb0'},{v:htot-hck,c:'transparent'}],hpc+'%','Check-in แล้ว',150,'rgba(255,255,255,.22)','#fff')}
       <div class="dsh3"><div><b>${fmt(htot)}</b><span>ลูกค้าในรายการ</span></div><div><b>${fmt(hck)}</b><span>Check-in แล้ว</span></div><div><b>${fmt(htot-hck)}</b><span>ยังไม่ได้เยี่ยม</span></div></div></div></div>
-    <div class="dstiles wide">${tile('g','📍',fmt(today),PV?'ครั้งที่ Check-in':'Check-in วันนี้',null)}${PV?tile('b','👥',fmt(dueN),'SF ที่ออกเยี่ยม',null):tile(dueN?'a hot':'b','⏰',fmt(dueN),'ถึงกำหนดติดตาม',null)}${tile('b','📞',pc(ph)+'%','มีเบอร์โทร',pc(ph))}${tile('p','🗺️',pc(pn)+'%','มีพิกัดร้าน',pc(pn))}</div>
+    <div class="dstiles wide">${tile('g','📍',fmt(today),PV?'ครั้งที่ Check-in':'Check-in วันนี้',null)}${PV?tile('b','👥',fmt(dueN),'SF ที่ออกเยี่ยม',null):tile(dueN?'a hot':'b','⏰',fmt(dueN),'ถึงกำหนดติดตาม',null)}${tile('b','📞',pc(ph)+'%','มีเบอร์โทร',pc(ph))}${tile('p','🗺️',pc(pn)+'%','มีพิกัดร้าน · แตะดูหมุด',pc(pn)).replace('class="dstile','id="dsMapT" style="cursor:pointer" class="dstile')}</div>
     ${bpHtml}
     ${dsGroup('ผลการติดตามล่าสุด','📋',VR_GROUPS,A.map(c=>c.u?.lastRes).filter(Boolean),['#1e8e4e','#C0272D'])}
     ${dsGroup('สถานะลูกค้าปัจจุบัน','🏷️',ST_GROUPS,A.map(c=>c.u?.cust_status).filter(Boolean),['#0168B5','#6c4bd1','#d98200'],true)}
@@ -745,6 +759,7 @@ function renderDash(){
     <div class="box dc wide" id="trvBox"><h3>🚗 การเดินทางรวม</h3><span class="mut">กำลังคำนวณ…</span></div>
   </div>`;
   dsBind();fillTravelBox();
+  window._dsA=A;{const mt=$('#dsMapT');if(mt)mt.onclick=()=>openShopMap(A,HM)}
   document.querySelectorAll('[data-hm]').forEach(b=>b.onclick=()=>{S.dsHero=b.dataset.hm;renderDash()});
   $('#dsRef').onclick=async()=>{S.travel=null;if(S.user.sf==='ALL')await syncRecent();renderDash()};
 }
