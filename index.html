@@ -127,7 +127,7 @@ table.t{width:100%;border-collapse:collapse;font-size:13px}table.t th,table.t td
 .mut{color:var(--mut);font-size:13px}
 .demo{background:#fff1d6;color:#8a5600;font-size:12.5px;text-align:center;padding:4px}
 .chk{display:flex;gap:14px;flex-wrap:wrap}.chk label{display:flex;gap:6px;align-items:center;font-size:14px}
-.dstrv{margin-left:auto;border:0;background:#C0272D;color:#fff;border-radius:999px;padding:6px 12px;font:inherit;font-weight:700;font-size:13px;cursor:pointer}.dssf{border:1px solid #d5d9e6;border-radius:999px;padding:6px 10px;font:inherit;font-size:13px;background:#fff;max-width:100%}</style>
+.dstrv{margin-left:auto;border:0;background:#C0272D;color:#fff;border-radius:999px;padding:6px 12px;font:inherit;font-weight:700;font-size:13px;cursor:pointer}.dshb{display:flex;gap:4px;align-items:center;flex-wrap:wrap;justify-content:flex-end}.dshb button:not(.dsref){border:1px solid rgba(255,255,255,.45);background:transparent;color:#fff;border-radius:999px;padding:4px 9px;font:inherit;font-size:11px;cursor:pointer}.dshb button.on{background:#fff;color:#0168B5;font-weight:700}</style>
 </head>
 <body>
 <div id="demoBar" class="demo hide">โหมดทดลอง — ข้อมูลเก็บในเครื่องนี้เท่านั้น (ตั้งค่า API_URL เพื่อเชื่อม Google Sheets)</div>
@@ -708,17 +708,17 @@ function dsPeriod(){const R=dsRange(S.dsP),key=R.from+'|'+S.user.sf+'|'+S.queue.
   const E={visits:0,lastVisit:'',lastRes:'',cust_status:undefined,not_buy_reason:undefined};
   return{label:R.label,err:c.err,A:S.all.map(x=>({...x,u:{...(x.u||{}),...(by[x.id]||E)}}))}}
 function dsBar(){const m=S.dsP.mode,v=S.dsP.v||(m==='month'?todayStr().slice(0,7):todayStr());
-  return `<div class="dc wide dsper"><b>📅 ช่วงเวลา</b><div class="dschips">${[['all','ทั้งหมด'],['month','รายเดือน'],['day','รายวัน']].map(([k,t])=>`<button type="button" data-pm="${k}" class="${m===k?'on':''}">${t}</button>`).join('')}</div>${S.user.sf==='ALL'?`<select id="dsSf" class="dssf"><option value="">👥 ทุกพอร์ต (รวม)</option><option value="__split"${S.dsSf==='__split'?' selected':''}>📊 แยกรายพอร์ต (เทียบกัน)</option>${CONFIG.SF_LIST.map(n=>`<option value="Salesforce${n}"${S.dsSf==='Salesforce'+n?' selected':''}>SF${n}</option>`).join('')}</select>`:''}${m==='all'?'':`<div class="dsnav"><button type="button" data-pn="-1">◀</button><input type="${m==='month'?'month':'date'}" id="dsPv" value="${v}"><button type="button" data-pn="1">▶</button></div>`}<button type="button" class="dstrv" id="dsTrv">📄 สรุปเดินทาง PDF</button></div>`}
+  return `<div class="dc wide dsper"><b>📅 ช่วงเวลา</b><div class="dschips">${[['all','ทั้งหมด'],['month','รายเดือน'],['day','รายวัน']].map(([k,t])=>`<button type="button" data-pm="${k}" class="${m===k?'on':''}">${t}</button>`).join('')}</div>${m==='all'?'':`<div class="dsnav"><button type="button" data-pn="-1">◀</button><input type="${m==='month'?'month':'date'}" id="dsPv" value="${v}"><button type="button" data-pn="1">▶</button></div>`}<button type="button" class="dstrv" id="dsTrv">📄 สรุปเดินทาง PDF</button></div>`}
 function dsBind(){const el=$('#pDash');
   const tb=$('#dsTrv');if(tb)tb.onclick=()=>{const P=S.dsP,v=P.v||(P.mode==='month'?todayStr().slice(0,7):todayStr());openTravelDlg(S.user.sf==='ALL'?'*':S.user.sf,P.mode==='month'?v+'-01':P.mode==='day'?v:todayStr(),P.mode==='day'?'day':'month')};
   el.querySelectorAll('[data-pm]').forEach(b=>b.onclick=()=>{const m=b.dataset.pm;S.dsP={mode:m,v:m==='month'?todayStr().slice(0,7):m==='day'?todayStr():''};renderDash()});
   el.querySelectorAll('[data-pn]').forEach(b=>b.onclick=()=>{const P=S.dsP,n=+b.dataset.pn,v=P.v||(P.mode==='month'?todayStr().slice(0,7):todayStr());P.v=P.mode==='month'?addMon(v,n):addDays(v,n);renderDash()});
-  const sf=$('#dsSf');if(sf)sf.onchange=()=>{S.dsSf=sf.value;renderDash()};
   const i=$('#dsPv');if(i)i.onchange=()=>{if(i.value){S.dsP.v=i.value;renderDash()}}}
 function renderDash(){
   const el=$('#pDash');if(!S.all.length){el.innerHTML='';return}
   let PV=null;if(S.dsP.mode!=='all'){PV=dsPeriod();if(!PV){el.innerHTML=`<div class="dsg">${dsBar()}<div class="dc wide mut">⏳ กำลังโหลดข้อมูลช่วงเวลา…</div></div>`;dsBind();return}}
-  const SFF=S.user.sf==='ALL'&&S.dsSf&&S.dsSf!=='__split'?S.dsSf:'',SPL=S.user.sf==='ALL'&&S.dsSf==='__split',A=(PV?PV.A:S.all).filter(c=>!SFF||c.sf===SFF),tot=A.length,ck=A.filter(checked).length,td=todayStr();
+  const A=PV?PV.A:S.all,tot=A.length,ck=A.filter(checked).length,td=todayStr();
+  const HM=S.dsHero||'',HA=HM==='in'?A.filter(c=>c.sf):HM==='out'?A.filter(c=>!c.sf):A,htot=HA.length,hck=HA.filter(checked).length,hpc=htot?Math.round(hck*100/htot):0;
   const today=PV?A.reduce((a,c)=>a+(c.u?.visits||0),0):A.filter(c=>c.u?.lastVisit?.startsWith(td)).length,dueN=PV?new Set(A.filter(checked).map(c=>c.sf)).size:A.filter(due).length;
   const ph=A.filter(c=>V(c,'phone')).length,pn=A.filter(shopPin).length;
   const pc=n=>tot?Math.round(n*100/tot):0,pill=v=>`<span class="dspill ${v>=60?'g':v>=30?'a':'r'}">${v}%</span>`;
@@ -733,19 +733,19 @@ function renderDash(){
       <div class="dc wide"><h3>🎯 Top 10 ช่องว่างโอกาสสูงสุด <span class="mut">(แตะเพื่อเปิด)</span></h3>${L.sort((a,b)=>b.b.gap-a.b.gap).slice(0,10).map((x,i)=>`<div class="hbar toprow" data-id="${esc(x.c.id)}" style="cursor:pointer"><span class="dsrk">${i+1}</span><span class="l" style="width:40%">${esc(title(x.c))}</span><span class="p"><i style="width:${Math.min(100,x.b.share)}%;background:var(--ok)"></i></span><span class="n" style="width:auto;min-width:54px">${fmt(x.b.gap)}</span></div>`).join('')}</div>`})();
   el.innerHTML=`<div class="dsg">
     ${dsBar()}
-    ${SPL?sfTbl.replace('<div class="dc">','<div class="dc wide">'):''}
-    <div class="dc wide dshero"><div class="dshd"><div><small>ภาพรวมพอร์ตลูกค้า${SFF?' · '+sfShort(SFF):''}${SPL?' · รวมทุกพอร์ต':''}</small><div style="font-size:12px;opacity:.8">${PV?`📅 ${PV.label} · `:''}⏱️ อัปเดตอัตโนมัติ · ล่าสุด ${S.dashTs}</div></div><button class="dsref" id="dsRef">🔄 รีเฟรช</button></div>
-      <div style="display:flex;align-items:center;gap:16px;flex-wrap:wrap;justify-content:center">${dsDonut([{v:ck,c:'#7dffb0'},{v:tot-ck,c:'transparent'}],pc(ck)+'%','Check-in แล้ว',150,'rgba(255,255,255,.22)','#fff')}
-      <div class="dsh3"><div><b>${fmt(tot)}</b><span>ลูกค้าในรายการ</span></div><div><b>${fmt(ck)}</b><span>Check-in แล้ว</span></div><div><b>${fmt(tot-ck)}</b><span>ยังไม่ได้เยี่ยม</span></div></div></div></div>
+    <div class="dc wide dshero"><div class="dshd"><div><small>ภาพรวมพอร์ตลูกค้า${HM==='in'?' · เฉพาะในพอร์ต':HM==='out'?' · เฉพาะนอกพอร์ต':''}</small><div style="font-size:12px;opacity:.8">${PV?`📅 ${PV.label} · `:''}⏱️ อัปเดตอัตโนมัติ · ล่าสุด ${S.dashTs}</div></div><div class="dshb">${S.user.sf==='ALL'?[['','ทั้งหมด'],['in','ในพอร์ต'],['out','นอกพอร์ต']].map(([k,t])=>`<button type="button" data-hm="${k}" class="${HM===k?'on':''}">${t}</button>`).join(''):''}<button class="dsref" id="dsRef">🔄 รีเฟรช</button></div></div>
+      <div style="display:flex;align-items:center;gap:16px;flex-wrap:wrap;justify-content:center">${dsDonut([{v:hck,c:'#7dffb0'},{v:htot-hck,c:'transparent'}],hpc+'%','Check-in แล้ว',150,'rgba(255,255,255,.22)','#fff')}
+      <div class="dsh3"><div><b>${fmt(htot)}</b><span>ลูกค้าในรายการ</span></div><div><b>${fmt(hck)}</b><span>Check-in แล้ว</span></div><div><b>${fmt(htot-hck)}</b><span>ยังไม่ได้เยี่ยม</span></div></div></div></div>
     <div class="dstiles wide">${tile('g','📍',fmt(today),PV?'ครั้งที่ Check-in':'Check-in วันนี้',null)}${PV?tile('b','👥',fmt(dueN),'SF ที่ออกเยี่ยม',null):tile(dueN?'a hot':'b','⏰',fmt(dueN),'ถึงกำหนดติดตาม',null)}${tile('b','📞',pc(ph)+'%','มีเบอร์โทร',pc(ph))}${tile('p','🗺️',pc(pn)+'%','มีพิกัดร้าน',pc(pn))}</div>
     ${bpHtml}
     ${dsGroup('ผลการติดตามล่าสุด','📋',VR_GROUPS,A.map(c=>c.u?.lastRes).filter(Boolean),['#1e8e4e','#C0272D'])}
     ${dsGroup('สถานะลูกค้าปัจจุบัน','🏷️',ST_GROUPS,A.map(c=>c.u?.cust_status).filter(Boolean),['#0168B5','#6c4bd1','#d98200'],true)}
     ${dsGroup('เหตุผลที่ไม่ซื้อ','🛒',NB_GROUPS,A.map(c=>c.u?.not_buy_reason).filter(Boolean),['#d98200','#0168B5','#6c4bd1','#8a93a6']).replace('<div class="dc">',sfTbl?'<div class="dc">':'<div class="dc wide">')}
-    ${SFF||SPL?'':sfTbl}
+    ${sfTbl}
     <div class="box dc wide" id="trvBox"><h3>🚗 การเดินทางรวม</h3><span class="mut">กำลังคำนวณ…</span></div>
   </div>`;
   dsBind();fillTravelBox();
+  document.querySelectorAll('[data-hm]').forEach(b=>b.onclick=()=>{S.dsHero=b.dataset.hm;renderDash()});
   $('#dsRef').onclick=async()=>{S.travel=null;if(S.user.sf==='ALL')await syncRecent();renderDash()};
 }
 
