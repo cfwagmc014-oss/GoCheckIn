@@ -357,9 +357,9 @@ const incomplete=c=>!V(c,'phone')||!shopPin(c);
 const isSfUser=u=>/^Salesforce/.test(String(u||''));   // ผู้ใช้ที่ไม่ใช่ SF (SGM / ASGM-SC / SM-SC / Admin) = ร่วมเยี่ยมกับเซล ไม่นับในสถิติ/ระยะทางของ SF
 /* ---- แคชข้อมูลลูกค้าใน IndexedDB (เปิดแอปเร็วขึ้น: แสดงของเดิมทันที แล้วอัปเดตเบื้องหลัง) ---- */
 const idb={db:null,open(){return this.db||(this.db=new Promise((res,rej)=>{const q=indexedDB.open('gw_st14',1);q.onupgradeneeded=()=>q.result.createObjectStore('kv');q.onsuccess=()=>res(q.result);q.onerror=()=>rej(q.error)}))},
-  async get(k){try{const d=await this.open();return await new Promise((res,rej)=>{const r=d.transaction('kv').objectStore('kv').get(k);r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)})}catch(e){return null}},
-  async set(k,v){try{const d=await this.open();await new Promise((res,rej)=>{const t=d.transaction('kv','readwrite');t.objectStore('kv').put(v,k);t.oncomplete=res;t.onerror=()=>rej(t.error)})}catch(e){}},
-  async clear(){try{const d=await this.open();await new Promise(res=>{const t=d.transaction('kv','readwrite');t.objectStore('kv').clear();t.oncomplete=res;t.onerror=res})}catch(e){}}};
+  async get(k){try{const d=await Promise.race([this.open(),new Promise((_,r)=>setTimeout(()=>r(new Error('idb timeout')),1500))]);return await new Promise((res,rej)=>{const r=d.transaction('kv').objectStore('kv').get(k);r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)})}catch(e){return null}},
+  async set(k,v){try{const d=await Promise.race([this.open(),new Promise((_,r)=>setTimeout(()=>r(new Error('idb timeout')),1500))]);await new Promise((res,rej)=>{const t=d.transaction('kv','readwrite');t.objectStore('kv').put(v,k);t.oncomplete=res;t.onerror=()=>rej(t.error)})}catch(e){}},
+  async clear(){try{const d=await Promise.race([this.open(),new Promise((_,r)=>setTimeout(()=>r(new Error('idb timeout')),1500))]);await new Promise(res=>{const t=d.transaction('kv','readwrite');t.objectStore('kv').clear();t.oncomplete=res;t.onerror=res})}catch(e){}}};
 const dataSig=(rows,upd)=>rows.length+'|'+Object.keys(upd).length+'|'+JSON.stringify(upd).length;
 async function fetchList(sf){
   const LIM=4000,j0=await api('list',{sf,offset:0,limit:LIM});let rows=j0.rows,upd={...j0.upd};const cols=j0.cols,total=j0.total;
@@ -376,7 +376,7 @@ function buildData({cols,rows,upd}){
 // fast=true: ถ้ามีแคช แสดงทันทีแล้วอัปเดตเบื้องหลัง (ใช้ตอนเปิดแอป) · ปกติ: รอข้อมูลสดเสมอ
 async function loadData(force,fast){
   const sf=S.role==='admin'?'ALL':S.user.sf,key='gw_cache_'+sf;
-  let cached=null;if(fast){cached=await idb.get(key)||lsGet(key,null)}
+  let cached=null;if(fast){try{cached=await idb.get(key)||lsGet(key,null)}catch(e){cached=null}}
   const fresh=async()=>{const d=await fetchList(sf);idb.set(key,d);try{localStorage.removeItem(key)}catch(e){}return d};
   if(cached){
     buildData(cached);hideLoading();const sig=dataSig(cached.rows,cached.upd);
