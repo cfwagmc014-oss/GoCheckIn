@@ -202,6 +202,7 @@ const CONFIG = {
   SHOP_RADIUS_WARN_M: 300,
   PIN_TARGET_M: 10,            // ความแม่นยำ GPS ที่ต้องการ (เมตร)
   GPS_MAX_MS: 30000,           // เวลาสูงสุดที่รอให้ GPS แม่นขึ้น
+  CUR_PERIOD: '1-17 ธ.ค.', // ปรับทุกครั้งที่อัปเดต Master ยอดขาย
   MAP_DEFAULT: [12.6814,101.2816],
   BP_SALES_KEYS: ['s4','s5','s6'],   // เดือนที่ใช้เฉลี่ยยอดซื้อ GW เทียบกับ Potential (ตอนนี้ = ก.ย.-พ.ย. 2026) — เปลี่ยนเมื่ออัปเดตข้อมูลรอบใหม่
   BP_SALES_LABEL: 'ก.ย.–พ.ย.',
@@ -538,7 +539,7 @@ function renderList(){
     if(!V(c,'phone'))tg.push('<span class="tag warn">ไม่มีเบอร์</span>');
     if(shopPin(c))tg.push('<span class="tag ok">📍</span>');
     if(S.filt.sort==='near'&&c._d<1e11)tg.push(`<span class="tag blue">${fmtDist(c._d)}</span>`);
-    const cl=c.u&&c.u.cust_status==='เลิกกิจการ';return `<div class="card${c.port==='OUT'?' out':c.port==='VACANT'?' vac':''}${cl?' closed':''}" data-id="${esc(c.id)}">${cl?'<div class="stampc">เลิกกิจการ<small>CLOSED</small></div>':''}<div class="main"><div class="t">${esc(title(c))}</div><div class="s">${esc(c.id)} · ${esc(c.seg||c.grp)}${S.user.sf==='ALL'&&c.sf?' · '+sfShort(c.sf):''}</div><div class="s">${esc([V(c,'subd'),V(c,'dist')].filter(Boolean).join(' / '))||'—'}</div><div class="tags">${tg.join('')}</div></div><div class="side"><b>${fmt(c.s7)}</b>เดือนนี้ (1-22 พ.ย.)<div style="margin-top:3px">3 ด.: ${fmt(c.s3m)}</div><div>ซื้อล่าสุด: <span style="color:${c.last>='2026-09'?'var(--ok)':'var(--red)'};font-weight:600">${lastLabel(c)}</span></div></div></div>`}).join('')||'<div class="box mut" style="text-align:center">ไม่พบรายการ</div>';
+    const cl=c.u&&c.u.cust_status==='เลิกกิจการ';return `<div class="card${c.port==='OUT'?' out':c.port==='VACANT'?' vac':''}${cl?' closed':''}" data-id="${esc(c.id)}">${cl?'<div class="stampc">เลิกกิจการ<small>CLOSED</small></div>':''}<div class="main"><div class="t">${esc(title(c))}</div><div class="s">${esc(c.id)} · ${esc(c.seg||c.grp)}${S.user.sf==='ALL'&&c.sf?' · '+sfShort(c.sf):''}</div><div class="s">${esc([V(c,'subd'),V(c,'dist')].filter(Boolean).join(' / '))||'—'}</div><div class="tags">${tg.join('')}</div></div><div class="side"><b>${fmt(c.s7)}</b>เดือนนี้ (${CONFIG.CUR_PERIOD})<div style="margin-top:3px">3 ด.: ${fmt(c.s3m)}</div><div>ซื้อล่าสุด: <span style="color:${c.last>='2026-09'?'var(--ok)':'var(--red)'};font-weight:600">${lastLabel(c)}</span></div></div></div>`}).join('')||'<div class="box mut" style="text-align:center">ไม่พบรายการ</div>';
   $('#moreBtn').classList.toggle('hide',n>=S.view.length);
 }
 $('#moreBtn').onclick=()=>{S.page++;renderList()};
@@ -568,7 +569,7 @@ function openDetail(id){
       <div class="box"><h3>ข้อมูลลูกค้า</h3><div class="kv">
         ${kv('ผู้ติดต่อ',V(c,'contact'))}${kv('เบอร์โทร',ph)}${kv('LINE',V(c,'line'))}${kv('ที่อยู่',addrLine(c))}
         ${kv('พิกัดร้าน',shopPin(c)?`${(+u.shop_lat).toFixed(5)}, ${(+u.shop_lng).toFixed(5)}`:'ยังไม่ปักพิกัด')}
-        ${kv('SF ดูแล',sfShort(c.sf))}${kv('วันสมัคร',c.reg)}${kv('ซื้อล่าสุด',lastLabel(c))}${kv('ยอดเดือนนี้ (1-17 ธ.ค.)',fmt(c.s7)+' บ.')}${kv('ยอด 3 เดือนล่าสุด',fmt(c.s3m)+' บ.')}${c.pdel?kv('สถานะ','รอ Delete ออกจากระบบ'):''}${c.inact?kv('สถานะ',c.inact&&'Inactive Sep 26'):''}</div></div>
+        ${kv('SF ดูแล',sfShort(c.sf))}${kv('วันสมัคร',c.reg)}${kv('ซื้อล่าสุด',lastLabel(c))}${kv(`ยอดเดือนนี้ (${CONFIG.CUR_PERIOD})`,fmt(c.s7)+' บ.')}${kv('ยอด 3 เดือนล่าสุด',fmt(c.s3m)+' บ.')}${c.pdel?kv('สถานะ','รอ Delete ออกจากระบบ'):''}${c.inact?kv('สถานะ',c.inact&&'Inactive Sep 26'):''}</div></div>
       ${(()=>{const b=bpOf(c);if(!b)return '<div class="box"><h3>💰 Buying Potential</h3><span class="mut">ยังไม่มีข้อมูล — กด "แก้ไขข้อมูล" เพื่อกรอกยอดซื้อต่อเดือนของลูกค้า</span></div>';
         const cats=CONFIG.BP_CATS.map((n,i)=>numC(u['bp_c'+(i+1)])?`${n} ${fmt(numC(u['bp_c'+(i+1)]))}`:'').filter(Boolean).join(' · ');
         return `<div class="box"><h3>💰 Buying Potential</h3><div class="kv">${kv('Potential/เดือน',fmt(b.total)+' บ.')}${kv('ซื้อกับ GW เฉลี่ย',fmt(b.gw)+` บ. (${CONFIG.BP_SALES_LABEL})`)}${kv('Share of Wallet',Math.round(b.share)+'%')}${kv('ช่องว่างโอกาส',fmt(b.gap)+' บ./เดือน')}${kv('แยกหมวด',cats)}${kv('ความถี่ซื้อ',u.bp_freq&&u.bp_freq+' ครั้ง/สัปดาห์')}${kv('การชำระ',u.bp_pay)}</div></div>`})()}
