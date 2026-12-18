@@ -302,8 +302,8 @@ async function demoApi(action,p){
   if(action==='list'){ if(!demoMaster)demoMaster=await (await fetch(CONFIG.DEMO_DATA)).json();
     let rows=demoMaster.rows; const si=demoMaster.cols.indexOf('sf');
     if(p.sf&&p.sf!=='ALL')rows=rows.filter(r=>r[si]===p.sf);
-    const want={};rows.forEach(r=>want[r[0]]=1);
-    return{cols:demoMaster.cols,rows,total:rows.length,upd:demoLatest(want)}; }
+    const all=rows;rows=all.slice(p.offset||0,(p.offset||0)+(p.limit||4000));const want={};rows.forEach(r=>want[r[0]]=1);
+    return{cols:demoMaster.cols,rows,total:all.length,upd:demoLatest(want)}; }
   if(action==='save'){ const a=lsGet('gw_demo_rec',[]);const r={...p.rec};if(p.photoData)r.photo='(รูปแนบ—โหมดทดลอง)';a.push(r);lsSet('gw_demo_rec',a);return{photo:r.photo||''} }
   if(action==='lookup'){ if(!demoMaster)demoMaster=await (await fetch(CONFIG.DEMO_DATA)).json();
     const q=String(p.q||'').toLowerCase(),c=demoMaster.cols,ix=k=>c.indexOf(k),qd=q.replace(/\D/g,''),ph={};
@@ -362,12 +362,19 @@ const idb={db:null,open(){return this.db||(this.db=new Promise((res,rej)=>{const
   async clear(){try{const d=await Promise.race([this.open(),new Promise((_,r)=>setTimeout(()=>r(new Error('idb timeout')),1500))]);await new Promise(res=>{const t=d.transaction('kv','readwrite');t.objectStore('kv').clear();t.oncomplete=res;t.onerror=res})}catch(e){}}};
 const dataSig=(rows,upd)=>rows.length+'|'+Object.keys(upd).length+'|'+JSON.stringify(upd).length;
 async function fetchList(sf){
-  const LIM=4000,j0=await api('list',{sf,offset:0,limit:LIM});let rows=j0.rows,upd={...j0.upd};const cols=j0.cols,total=j0.total;
-  if(total>LIM){const offs=[];for(let o=LIM;o<total;o+=LIM)offs.push(o);if($('#loading'))showLoading(`กำลังโหลด ${fmt(rows.length)}/${fmt(total)}`);
-    const parts=await Promise.all(offs.map(o=>api('list',{sf,offset:o,limit:LIM})));parts.forEach(j=>{rows=rows.concat(j.rows);Object.assign(upd,j.upd)})}
-  return{cols,rows,upd};
+  const LIM=4000,okRows=j=>j&&Array.isArray(j.rows)&&Array.isArray(j.cols);
+  const j0=await api('list',{sf,offset:0,limit:LIM});if(!okRows(j0))throw new Error('ข้อมูลรายชื่อจาก Google Sheets ไม่ถูกต้อง (ตรวจแท็บ Customers และ Deploy Apps Script เวอร์ชันล่าสุด)');
+  let rows=j0.rows.slice(),upd={...(j0.upd||{})};const cols=j0.cols,total=+j0.total||rows.length;
+  if(total>LIM){
+    if($('#loading'))showLoading(`กำลังโหลด ${fmt(rows.length)}/${fmt(total)}`);
+    const offs=[];for(let o=LIM;o<total;o+=LIM)offs.push(o);
+    let parts=null;try{parts=await Promise.all(offs.map(o=>api('list',{sf,offset:o,limit:LIM})));if(!parts.every(okRows))parts=null}catch(e){parts=null}
+    if(!parts){parts=[];for(const o of offs){const j=await api('list',{sf,offset:o,limit:LIM});if(!okRows(j))throw new Error('โหลดรายชื่อไม่ครบ (ช่วงที่ '+o+')');parts.push(j)}}   // สำรอง: โหลดทีละก้อน
+    parts.forEach(j=>{rows=rows.concat(j.rows);Object.assign(upd,j.upd||{})})}
+  return{cols,rows:rows.filter(r=>Array.isArray(r)),upd};
 }
 function buildData({cols,rows,upd}){
+  rows=(rows||[]).filter(r=>Array.isArray(r));upd=upd||{};
   S.all=rows.map(r=>mk(cols,r,upd[r[cols.indexOf('id')]]));
   S.byId={};S.all.forEach(c=>S.byId[c.id]=c);
   S.queue.forEach(q=>applyLocal(q.rec));   // เอา queue ที่ยังไม่ส่งมาแปะทับ (optimistic)
