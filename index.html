@@ -323,9 +323,18 @@ function resizePhoto(file,max=900,q=.65){return new Promise((res,rej)=>{const r=
 /* ============ API (live / demo) ============ */
 async function api(action,payload={}){
   if(DEMO) return demoApi(action,payload);
-  const body=JSON.stringify({action,pin:S.pin,...payload});
-  const r=await fetch(CONFIG.API_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body});
-  const j=await r.json(); if(!j.ok) throw new Error(j.error||'API error'); return j;
+  const body=JSON.stringify({action,pin:S.pin,...payload}),RD=['login','list','lookup','log'].includes(action);
+  let last;
+  for(let a=0;a<(RD?4:1);a++){
+    if(a)await new Promise(r=>setTimeout(r,700*a+Math.random()*900));   // Apps Script ไม่ว่าง/ช้า → ลองใหม่อัตโนมัติ
+    try{
+      const r=await fetch(CONFIG.API_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body});
+      let j;try{j=await r.json()}catch(e){throw new Error('network: Google ตอบกลับไม่สมบูรณ์ (ระบบไม่ว่าง)')}
+      if(!j.ok){const m=String(j.error||'API error');if(RD&&/too many|timeout|exceeded|busy|unavailable|lock/i.test(m)){last=new Error('network: '+m);continue}throw new Error(m)}
+      return j;
+    }catch(e){last=e;if(!RD||!/fetch|network|Failed|load/i.test(String(e.message)))throw e}
+  }
+  throw last;
 }
 let demoMaster=null;
 function demoLatest(want){const out={};for(const r of lsGet('gw_demo_rec',[])){if(!want[r.id])continue;const o=out[r.id]||{visits:0,lastVisit:'',lastRes:''};const n={...r};n.visits=o.visits;n.lastVisit=o.lastVisit;n.lastRes=o.lastRes;if(r.type!=='EDIT'){n.visits++;n.lastVisit=r.ts;n.lastRes=r.visit_result}out[r.id]=n}return out}
@@ -418,15 +427,16 @@ async function loadData(force,fast){
   let cached=null;if(fast){try{cached=await idb.get(key)||lsGet(key,null)}catch(e){cached=null}}
   const fresh=async()=>{const d=await fetchList(sf);idb.set(key,d);try{localStorage.removeItem(key)}catch(e){}return d};
   if(cached){
-    buildData(cached);hideLoading();const sig=dataSig(cached.rows,cached.upd);
-    fresh().then(d=>{if(dataSig(d.rows,d.upd)!==sig){buildData(d)}}).catch(()=>toast('ออฟไลน์ — ใช้ข้อมูลที่เก็บไว้ล่าสุด',4000)).finally(hideLoading);
+    S.dataState='cache';buildData(cached);hideLoading();const sig=dataSig(cached.rows,cached.upd);
+    fresh().then(d=>{S.dataState='fresh';if(dataSig(d.rows,d.upd)!==sig){buildData(d)}else if(S.tab==='Plan')renderPlan()}).catch(()=>{S.dataState='offline';toast('ออฟไลน์ — ใช้ข้อมูลที่เก็บไว้ล่าสุด',4000);if(S.tab==='Plan')renderPlan()}).finally(hideLoading);
     return;
   }
-  showLoading('กำลังโหลดรายชื่อลูกค้า…');
+  showLoading('กำลังโหลดรายชื่อลูกค้า…');S.dataState='loading';
   let d;
   try{d=await fresh()}catch(e){
     const c=await idb.get(key)||lsGet(key,null);if(!c){hideLoading();toast('โหลดไม่สำเร็จ: '+e.message,5000);throw e}
-    d=c;toast('ออฟไลน์ — ใช้ข้อมูลที่เก็บไว้ล่าสุด',4000)}
+    d=c;S.dataState='offline';toast('ออฟไลน์ — ใช้ข้อมูลที่เก็บไว้ล่าสุด',4000)}
+  if(S.dataState!=='offline')S.dataState='fresh';
   hideLoading();buildData(d);
 }
 function applyLocal(rec){const c=S.byId[rec.id];if(!c)return;const u=c.u||{visits:0,lastVisit:'',lastRes:''};const n={...u,...rec};if(n.cust_status)n.cust_status=normSt(n.cust_status);
@@ -666,6 +676,7 @@ function openForm(c,mode){
     const v=k=>($$('#f_'+k)?.value||'').trim();
     const ch=isCi?v('channel'):'EDIT';
     if(isCi&&!v('visit_result')){toast('กรุณาเลือกผลการติดตาม');return}
+    if(isCi&&ch==='CHECKIN'&&!gps&&!confirm('⚠️ ยังไม่ได้รับตำแหน่ง GPS\n\nถ้าบันทึกตอนนี้ ร้านนี้จะ "ไม่ขึ้นเวลา Check-in และไม่ขึ้นบนแผนที่/ระยะทาง" ในรายงาน\n\nกด "ยกเลิก" เพื่อรอ GPS แล้วบันทึกใหม่ · กด "ตกลง" เพื่อบันทึกโดยไม่มี GPS'))return;
     stopGps&&stopGps();stopPin&&stopPin();
     const rec={ts:nowIso(),type:ch,id:c.id,user:S.user.sf==='ALL'?(S.user.name||'Admin'):S.user.sf,channel:ch,device:dev,visit_result:isCi?v('visit_result'):'',
       cust_status:v('cust_status'),not_buy_reason:$$('#nbWrap').classList.contains('hide')?'':v('not_buy_reason'),competitor:v('competitor'),
@@ -1092,12 +1103,15 @@ function renderPlanBody(regen){
   const AR={};if(sf)S.all.filter(c=>c.sf===sf&&!isToday(c)&&!recentVisit(c)).forEach(c=>{const k=areaKey(c);if(k!=='|')AR[k]=(AR[k]||0)+1});
   const areaSel=sf?`<div class="field" style="margin-top:8px"><label class="mut">📍 พื้นที่ (ตำบล / อำเภอ)</label><select id="plArea"><option value="">ทุกพื้นที่ในพอร์ต</option>${Object.entries(AR).sort((a,b)=>b[1]-a[1]).map(([k,n])=>{const [d,t]=k.split('|');return `<option value="${esc(k)}"${k===area?' selected':''}>${esc((t||'—')+' ('+(d||'—')+') · '+n+' ร้าน')}</option>`}).join('')}</select></div>`:'';
   if(!sf){el.innerHTML=head+'<div class="box mut" style="text-align:center">เลือกพอร์ตเพื่อสร้างแผนเยี่ยม</div>';bindPlan();return}
+  const ds=S.dataState||'fresh';
+  if(ds==='cache'||ds==='loading'){el.innerHTML=head+'<div class="box mut" style="text-align:center">⏳ กำลังอัปเดตข้อมูล Check-in ล่าสุด… (แผนจะสร้างหลังข้อมูลล่าสุดมาถึง เพื่อไม่ให้สุ่มซ้ำร้านที่เช็คอินแล้ว)</div>';bindPlan();return}
   let st=lsGet(planKey(sf),null);
-  if(regen||!st||st.date!==PD()||st.n!==planN||st.rest!==planRest||(st.area||'')!==area){
+  if(regen||!st||st.date!==PD()||st.n!==planN||st.rest!==planRest||(st.area||'')!==area||(ds==='fresh'&&!st.fresh&&!st.offl0)){
     const man=st&&st.date===PD()?(st.manual||[]):[];const keep=(st&&st.date===PD()?st.ids:[]).filter(id=>S.byId[id]&&(isPD(S.byId[id])||man.includes(id)));
-    st=buildPlan(sf,planN,keep,st&&st.date===PD()?st.skipped:[],area);lsSet(planKey(sf),st);
+    st=buildPlan(sf,planN,keep,st&&st.date===PD()?st.skipped:[],area);st.fresh=ds==='fresh';if(ds==='fresh')lsSet(planKey(sf),st);
   }
   const items=st.ids.map(id=>S.byId[id]).filter(Boolean);
+  const staleW=ds==='offline'?'<div class="box" style="background:#fff4e5;color:#9a5b00">⚠️ ออฟไลน์ — ใช้ข้อมูลเก่า แผนนี้อาจซ้ำร้านที่เช็คอินไปแล้ว (ยังไม่บันทึกแผน) ต่อเน็ตแล้วกดรีเฟรช</div>':'';
   const done=items.filter(isToday).length;
   const maxS=Math.max(1,...S.all.filter(c=>c.sf===sf).map(c=>c.s3m));
   const rows=items.map((c,i)=>{
@@ -1108,7 +1122,7 @@ function renderPlanBody(regen){
       <div class="s">${esc(c.id)} · ${esc(c.seg||c.grp)}${d&&c.u&&c.u.lastVisit&&S.user.sf==='ALL'?` · <b style="color:var(--ok)">🕐 เช็คอิน ${hhmm(c.u.lastVisit)} น.</b>`:''}</div><div class="s">${esc([V(c,'subd'),V(c,'dist')].filter(Boolean).join(' / '))||'—'}</div>
       <div class="tags">${R.slice(0,4).map(([k,t])=>`<span class="tag ${k}">${esc(t)}</span>`).join('')}${dist}</div>
       <div class="acts">${d||isFuture()||(S.closes&&S.closes[sf+'|'+todayStr()])?'':`<button class="btn red" data-act="ci">📍 Check-in</button>`}<a class="btn ghost" target="_blank" rel="noopener" href="${nav}">🗺️ นำทาง</a>${ph?`<a class="btn ghost" href="tel:${esc(ph)}">📞</a>`:''}${d?'':`<button class="btn grey" data-act="skip">⏭️ ข้าม</button><button class="btn grey" data-act="del">🗑️ ลบออกจากแผน</button>`}</div></div></div>`}).join('');
-  el.innerHTML=head.replace(/<\/div><\/div>$/,'</div>'+areaSel+'</div>')+`<div class="box"><div style="display:flex;justify-content:space-between;margin-bottom:6px"><b>ความคืบหน้า ${done}/${items.length} ร้าน</b>${items.length>planN?`<span class="mut"> (เลือก ${planN} + เพิ่มเอง ${items.length-planN})</span>`:''}<span class="mut">${items.length?Math.round(done*100/items.length):0}%</span></div><div class="prog"><i style="width:${items.length?done*100/items.length:0}%"></i></div>
+  el.innerHTML=staleW+head.replace(/<\/div><\/div>$/,'</div>'+areaSel+'</div>')+`<div class="box"><div style="display:flex;justify-content:space-between;margin-bottom:6px"><b>ความคืบหน้า ${done}/${items.length} ร้าน</b>${items.length>planN?`<span class="mut"> (เลือก ${planN} + เพิ่มเอง ${items.length-planN})</span>`:''}<span class="mut">${items.length?Math.round(done*100/items.length):0}%</span></div><div class="prog"><i style="width:${items.length?done*100/items.length:0}%"></i></div>
     <div class="acts"><button class="btn ghost" id="plPos">📡 เรียงจากตำแหน่งฉัน</button><button class="btn grey" id="plRegen">🔄 สร้างแผนใหม่</button><button class="btn grey" id="plAdd">➕ เพิ่ม 1 ร้าน</button><button class="btn grey" id="plExp">⬇️ CSV</button></div>
     <div id="plTrv" class="mut" style="margin-top:8px"></div>
     <div class="field" style="margin-top:12px;padding:12px;border:2px solid #0168B5;border-radius:12px;background:#EAF3FB;box-shadow:0 2px 8px rgba(1,104,181,.18)"><div style="font-weight:700;color:#0168B5;margin-bottom:6px;font-size:15px">➕ เพิ่มลูกค้าเข้าแผนเอง</div><input id="plQ" placeholder="🔎 พิมพ์ชื่อ/รหัสลูกค้า (อย่างน้อย 2 ตัวอักษร)" autocomplete="off" style="font-size:16px;padding:13px 14px;border:2px solid #0168B5;border-radius:10px;background:#fff;width:100%;box-sizing:border-box"><div id="plQR" style="background:#fff;border-radius:8px;padding:0 8px;margin-top:6px"></div></div>
